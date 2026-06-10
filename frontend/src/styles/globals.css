@@ -1,0 +1,116 @@
+@theme {
+  --font-serif: "IBM Plex Sans", sans-serif;
+  --font-sans: "Source Sans 3", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-white: #ffffff;
+  --color-transparent: transparent;
+  --color-text: #1f2933;
+  --color-text-muted: #486b5b;
+  --color-text-heading: #17324d;
+  --color-surface: #fffaf1;
+  --color-surface-muted: #e7ecef;
+  --color-brand: #17324d;
+  --color-brand-light: #f6f1e8;
+  --color-brand-hover: #10263d;
+  --color-accent: #c89b3c;
+  --color-accent-hover: #b08630;
+  --color-border: #c9d1d9;
+  --color-error: #d97d54;
+}
+
+html {
+  scroll-behavior: smooth;
+  direction: ltr;
+}
+
+body {
+  margin: 0;
+  min-height: 100svh;
+  background: var(--color-brand-light);
+  color: var(--color-text);
+  direction: ltr;
+  font-family:
+    "Source Sans 3", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  text-align: left;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: var(--color-text);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #7a8b99;
+}
+
+select option {
+  color: var(--color-text);
+  background: #fff;
+}
+
+a {
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 3px solid rgba(200, 155, 60, 0.45);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   Typography Overrides for a Natural, Human-Designed Academic Portal
+   ========================================================================== */
+
+/* Headings, Page titles, and Navigation using IBM Plex Sans */
+h1, h2, h3, h4, h5, h6, .font-serif, aside, nav, button {
+  font-family: "IBM Plex Sans", sans-serif;
+  letter-spacing: -0.01em;
+}
+
+/* Standardize and scale down oversized headings for a compact academic look */
+h1, .text-3xl {
+  font-size: 1.625rem !important; /* Clean, slightly smaller title */
+  line-height: 2rem !important;
+}
+
+h2, .text-2xl {
+  font-size: 1.375rem !important;
+  line-height: 1.75rem !important;
+}
+
+h3, .text-xl {
+  font-size: 1.125rem !important;
+  line-height: 1.5rem !important;
+}
+
+/* Enforce moderate weights - soften aggressive bold / extra bold */
+.font-bold {
+  font-weight: 600 !important; /* Shift bold to refined semibold */
+}
+.font-extrabold {
+  font-weight: 700 !important; /* Shift extra bold to standard bold */
+}
+
+/* Enforce Inter specifically for high-clarity forms and data tables */
+input,
+select,
+textarea,
+table,
+th,
+td,
+thead,
+tbody,
+.form-element {
+  font-family: "Inter", sans-serif !important;
+}
+
+/* Navigation sidebar & Topbar specific overrides */
+aside nav a, 
+header p, 
+header span {
+  font-family: "IBM Plex Sans", sans-serif;
+}

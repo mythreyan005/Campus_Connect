@@ -1,0 +1,259 @@
+File: features\admin\components\AdminManagementPage.jsx
+  Line 5: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 72: <h2 className="mt-2 font-serif text-2xl font-semibold text-brand">Remove this record?</h2>
+  Line 101: <h2 className={isWide ? 'font-serif text-xl font-semibold leading-snug text-brand' : 'font-serif text-xl font-semibold text-brand'}>
+  Line 609: <PageHeader
+  Line 648: title={title}
+  Line 668: <h2 className="mt-1 font-serif text-xl font-semibold text-brand">{filteredRecords.length} shown</h2>
+  Line 726: <h2 className="mt-2 font-serif text-2xl font-semibold text-brand">Delete All Records?</h2>
+
+File: features\admin\pages\AdminDashboard.jsx
+  Line 4: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 84: <PageHeader
+  Line 95: title="Admin Dashboard"
+  Line 112: <h2 className="font-serif text-xl font-semibold text-brand">Student and faculty administration</h2>
+  Line 117: <h3 className="font-serif text-lg font-semibold text-brand">{area.title}</h3>
+  Line 129: <h2 className="mt-1 font-serif text-xl font-semibold text-brand">Pending admin actions</h2>
+  Line 135: <h3 className="font-semibold text-text-heading">{task.item}</h3>
+
+File: features\admin\pages\AdminProfile.jsx
+  Line 4: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 35: <PageHeader
+  Line 41: title="Admin Profile"
+
+File: features\admin\pages\AdminStudentDetail.jsx
+  Line 4: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 22: <h2 className="font-serif text-2xl font-semibold text-brand">Student Not Found</h2>
+  Line 51: <PageHeader
+  Line 52: title="Student Academic Record Visualizer"
+  Line 69: <h2 className="font-serif text-xl font-bold text-brand">{student.name}</h2>
+  Line 103: <h3 className="font-serif text-lg font-semibold text-accent mb-4">Central Academic Audit</h3>
+  Line 129: <h3 className="font-serif text-lg font-semibold text-brand">Subject Grades & Internal Marks</h3>
+  Line 169: <h3 className="font-serif text-lg font-semibold text-brand">Attendance Records</h3>
+  Line 211: <h3 className="font-serif text-lg font-semibold text-brand mb-4">Daily Attendance Audit Logs</h3>
+
+File: features\admin\pages\AdminViewProfile.jsx
+  Line 4: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 15: <PageHeader
+  Line 26: title="Admin Profile"
+  Line 40: <h3 className="text-xl font-bold text-brand truncate w-full">{user?.name}</h3>
+  Line 58: <h4 className="text-lg font-bold text-brand">Profile Details</h4>
+
+File: features\admin\pages\CourseManagement.jsx
+  Line 93: title="Course Management"
+
+File: features\admin\pages\CreateUserRecord.jsx
+  Line 4: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 34: <PageHeader
+  Line 35: title="Create User Record"
+  Line 50: <h2 className="mt-1 font-serif text-2xl font-semibold text-brand">Identity and access</h2>
+  Line 81: <h2 className="mt-1 font-serif text-2xl font-semibold text-brand">Role and permission mapping</h2>
+  Line 131: <h2 className="mt-1 font-serif text-2xl font-semibold text-brand">Documents and remarks</h2>
+  Line 160: <h2 className="mt-2 font-serif text-2xl font-semibold text-white">Before saving</h2>
+
+File: features\admin\pages\DepartmentManagement.jsx
+  Line 56: title="Department Management"
+
+File: features\admin\pages\EnrollmentManagement.jsx
+  Line 169: title="Course Registrations"
+
+File: features\admin\pages\FacultyManagement.jsx
+  Line 103: title="Faculty Management"
+
+File: features\admin\pages\GradeManagement.jsx
+  Line 73: title="Grade Scale Management"
+
+File: features\admin\pages\RoleManagement.jsx
+  Line 47: title="Permission Management"
+
+File: features\admin\pages\SectionManagement.jsx
+  Line 125: title="Section Allocations"
+
+File: features\admin\pages\SemesterManagement.jsx
+  Line 65: title="Semester Management"
+
+File: features\admin\pages\StudentManagement.jsx
+  Line 139: title="Student Management"
+
+File: features\admin\pages\TimetableManagement.jsx
+  Line 132: title="Academic Timetable"
+
+File: features\admin\pages\UserManagement.jsx
+  Line 80: title="User Management"
+
+File: features\auth\components\AuthFormShell.jsx
+  Line 9: <h1 className="mt-2 font-serif text-2xl font-semibold text-brand">{title}</h1>
+
+File: features\auth\components\AuthPageLayout.jsx
+
+File: features\auth\pages\ForgotPasswordPage.jsx
+  Line 9: <h1 className="mt-3 font-serif text-3xl font-semibold text-brand">Forgot password</h1>
+
+File: features\auth\pages\LoginPage.jsx
+  Line 39: <h2 className="max-w-md font-serif text-3xl font-semibold leading-tight text-white">
+  Line 65: <h1 className="mt-2 font-serif text-3xl font-semibold text-brand">Campus Connect Academic Management Portal</h1>
+
+File: features\auth\pages\RegisterPage.jsx
+  Line 24: <h1 className="mt-3 font-serif text-3xl font-semibold text-brand">Create student access</h1>
+
+File: features\communication\chat\pages\ChatPage.jsx
+  Line 3: import { PageHeader } from '../../../../components/common/PageHeader.jsx'
+  Line 142: <PageHeader
+  Line 143: title="Messages"
+
+File: features\communication\notifications\pages\NotificationsPage.jsx
+  Line 17: import { PageHeader } from '../../../../components/common/PageHeader.jsx'
+  Line 130: <PageHeader
+  Line 131: title="Notifications"
+
+File: features\erp\pages\AcademicCalendar.jsx
+  Line 3: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 60: <PageHeader
+  Line 61: title="Academic Calendar"
+  Line 106: <h4 className="text-sm font-bold text-text">{event.title}</h4>
+
+File: features\faculty\pages\FacultyAnnouncements.jsx
+  Line 2: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 13: <PageHeader
+  Line 14: title="Course Announcements"
+  Line 20: <h2 className="font-serif text-lg font-semibold text-brand mb-4">Post New Notice</h2>
+  Line 44: <h2 className="font-serif text-xl font-semibold text-brand px-2">Past Announcements</h2>
+  Line 50: <h3 className="mt-1 font-serif text-lg font-semibold text-text">{a.title}</h3>
+
+File: features\faculty\pages\FacultyAttendance.jsx
+  Line 4: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 246: <PageHeader title="Attendance Management" />
+  Line 276: <h2 className="font-serif text-lg font-semibold text-brand mb-4">Select Session</h2>
+  Line 318: <h2 className="font-serif text-lg font-semibold text-brand">
+  Line 405: <h2 className="font-serif text-lg font-semibold text-brand mb-4">Bulk Import</h2>
+  Line 439: <h4 className="text-xs font-bold text-brand uppercase tracking-wider">Template Column Structure</h4>
+  Line 455: <h2 className="font-serif text-lg font-semibold text-brand">Spreadsheet Roster Preview</h2>
+
+File: features\faculty\pages\FacultyClasses.jsx
+  Line 2: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 36: <PageHeader title="Assigned Classes" />
+  Line 43: <h3 className="mt-1 font-serif text-xl font-semibold text-brand">{cls.title}</h3>
+
+File: features\faculty\pages\FacultyDashboard.jsx
+  Line 2: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 25: <PageHeader
+  Line 26: title="Teacher Dashboard"
+  Line 40: <h2 className="font-serif text-xl font-semibold text-brand">Today's Schedule</h2>
+  Line 59: <h2 className="font-serif text-xl font-semibold text-brand">Recent Announcements</h2>
+  Line 77: <h2 className="font-serif text-xl font-semibold text-brand">Academic Calendar</h2>
+  Line 84: <h3 className="mt-1 font-semibold text-text-heading">{item.label}</h3>
+
+File: features\faculty\pages\FacultyExamMaterials.jsx
+  Line 5: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 127: <PageHeader
+  Line 128: title="Exam Materials"
+  Line 134: <h2 className="font-serif text-lg font-semibold text-brand">Upload Details</h2>
+  Line 189: <h2 className="font-serif text-lg font-semibold text-brand">Uploaded Materials</h2>
+
+File: features\faculty\pages\FacultyMarks.jsx
+  Line 4: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 249: <PageHeader
+  Line 250: title="Internal Marks Upload"
+  Line 281: <h2 className="font-serif text-lg font-semibold text-brand mb-4">Assessment Details</h2>
+  Line 323: <h2 className="font-serif text-lg font-semibold text-brand">Marks Entry</h2>
+  Line 370: <h2 className="font-serif text-lg font-semibold text-brand mb-4">Bulk Import</h2>
+  Line 404: <h4 className="text-xs font-bold text-brand uppercase tracking-wider">Template Column Structure</h4>
+  Line 423: <h2 className="font-serif text-lg font-semibold text-brand">Spreadsheet Marks Preview</h2>
+
+File: features\faculty\pages\FacultyProfile.jsx
+  Line 4: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 35: <PageHeader
+  Line 41: title="Profile"
+
+File: features\faculty\pages\FacultyResults.jsx
+  Line 2: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 14: <PageHeader
+  Line 15: title="Results"
+
+File: features\faculty\pages\FacultySchedule.jsx
+  Line 2: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 32: <PageHeader title="Teaching Schedule" />
+
+File: features\faculty\pages\FacultyStudentDetail.jsx
+  Line 3: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 22: <h2 className="font-serif text-2xl font-semibold text-brand">Student Not Found</h2>
+  Line 77: <PageHeader
+  Line 78: title={`Student Profile: ${student.regNo}`}
+  Line 86: <h2 className="font-serif text-xl font-semibold text-brand">{student.name}</h2>
+  Line 99: <span className="text-text font-medium truncate max-w-[160px]" title={student.email}>{student.email}</span>
+  Line 109: <h3 className="font-serif text-lg font-semibold text-accent mb-4">Academic Standing</h3>
+  Line 128: <h3 className="font-serif text-lg font-semibold text-brand mb-4">Enrolled Subjects</h3>
+  Line 155: <h3 className="font-serif text-lg font-semibold text-brand mb-4">Attendance Record</h3>
+  Line 184: <h3 className="font-serif text-lg font-semibold text-brand mb-4">Internal Assessments</h3>
+  Line 209: <h3 className="font-serif text-lg font-semibold text-brand mb-4">Daily Attendance Session Logs</h3>
+
+File: features\faculty\pages\FacultyStudents.jsx
+  Line 4: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 19: <PageHeader
+  Line 20: title="Student List Management"
+
+File: features\faculty\pages\FacultySubmissions.jsx
+  Line 3: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 126: <PageHeader
+  Line 127: title="Submissions Workspace"
+  Line 145: <h3 className="mb-4 text-base font-bold text-brand flex items-center gap-1.5 border-b border-border pb-2">
+  Line 217: <h3 className="mb-4 text-base font-bold text-brand flex items-center gap-1.5 border-b border-border pb-2">
+  Line 284: <h3 className="text-base font-bold text-brand flex items-center gap-1.5">
+  Line 301: <h4 className="mb-3 text-sm font-bold text-brand">
+
+File: features\faculty\pages\FacultyViewProfile.jsx
+  Line 4: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 15: <PageHeader
+  Line 26: title="Faculty Profile"
+  Line 40: <h3 className="text-xl font-bold text-brand truncate w-full">{user?.name}</h3>
+  Line 58: <h4 className="text-lg font-bold text-brand">Profile Details</h4>
+
+File: features\student\pages\StudentAssignments.jsx
+  Line 3: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 101: <PageHeader
+  Line 102: title="Assignments Submission"
+
+File: features\student\pages\StudentAttendance.jsx
+  Line 2: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 53: <PageHeader description="Subject-wise attendance summary with eligibility thresholds and session counts." title="Attendance" />
+  Line 91: <h2 className="font-serif text-lg font-semibold text-brand mb-4">Detailed Session History</h2>
+
+File: features\student\pages\StudentCourses.jsx
+  Line 2: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 24: <PageHeader description="Current semester learning plan and completion progress." title="My Courses" />
+
+File: features\student\pages\StudentDashboard.jsx
+  Line 5: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 87: <PageHeader
+  Line 98: title="Student Dashboard"
+  Line 106: <h2 className="mt-2 font-serif text-2xl font-semibold text-brand">{student.name}</h2>
+  Line 146: <h2 className="font-serif text-xl font-semibold text-brand">Enrolled Courses and Grades</h2>
+  Line 186: <h2 className="font-serif text-xl font-semibold text-brand">Attendance Monitor</h2>
+  Line 220: <h2 className="font-serif text-xl font-semibold text-brand">Academic Calendar</h2>
+  Line 227: <h3 className="mt-1 font-semibold text-text-heading">{item.label}</h3>
+
+File: features\student\pages\StudentExamMaterials.jsx
+  Line 3: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 45: <PageHeader
+  Line 46: title="Exam Materials"
+  Line 68: <h2 className="font-serif text-lg font-semibold text-brand">Study Materials & Notes</h2>
+
+File: features\student\pages\StudentResults.jsx
+  Line 3: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 141: <PageHeader
+  Line 142: title="Grades & Transcripts"
+  Line 152: <h2 className="mt-1 font-serif text-xl font-semibold text-brand">Grade Sheets Archive</h2>
+  Line 183: <h2 className="mt-1 font-serif text-lg font-semibold text-brand">Academic Standings</h2>
+
+File: features\student\pages\StudentUpdateProfile.jsx
+  Line 4: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 68: <PageHeader
+  Line 75: title="Update Profile"
+
+File: features\student\pages\StudentViewProfile.jsx
+  Line 4: import { PageHeader } from '../../../components/common/PageHeader.jsx'
+  Line 31: <PageHeader
+  Line 43: title="Student Profile"
+  Line 57: <h3 className="text-xl font-bold text-brand truncate w-full">{student.name}</h3>
+  Line 75: <h4 className="text-lg font-bold text-brand">Profile Details</h4>
+

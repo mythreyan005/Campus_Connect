@@ -1,0 +1,30 @@
+server:
+  port: 8081
+
+app:
+  seed: true
+
+spring:
+  application:
+    name: auth-service
+  datasource:
+    # Local Oracle Database connection
+    url: ${SPRING_DATASOURCE_URL:jdbc:oracle:thin:@localhost:1521/XE}
+    username: ${SPRING_DATASOURCE_USERNAME:system}
+    password: ${SPRING_DATASOURCE_PASSWORD:2005}
+    driver-class-name: oracle.jdbc.OracleDriver
+
+  jpa:
+    # Use Oracle Dialect for schema generation
+    database-platform: org.hibernate.dialect.OracleDialect
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
+# Custom JWT configuration
+jwt:
+  secret: ${JWT_SECRET:9a4f2c8d3b7a1e5f8c6b4d2e0a8f7c9b5d3e1f0a2b4c6d8e0f2a4b6c8d0e2f4a}
+  expiration-ms: 86400000 # 24 hours

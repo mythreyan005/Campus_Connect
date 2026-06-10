@@ -1,0 +1,13 @@
+# Node dependencies
+node_modules/
+dist/
+
+# Java build files
+**/target/
+*.class
+
+# IDE and system files
+.idea/
+.vscode/
+.DS_Store
+*.log
