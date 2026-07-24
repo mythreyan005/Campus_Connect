@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { Button } from '../../../components/common/Button.jsx'
 import { Card } from '../../../components/common/Card.jsx'
@@ -9,6 +10,11 @@ import { User, Mail, Shield, Phone, MapPin, Briefcase, Award } from 'lucide-reac
 export function AdminViewProfile() {
   const { user } = useAuth()
   const profile = { ...defaultAdminProfile, ...user?.profile }
+  const [imgError, setImgError] = useState(false)
+
+  useEffect(() => {
+    setImgError(false)
+  }, [user?.profile?.photo])
 
   return (
     <>
@@ -29,13 +35,22 @@ export function AdminViewProfile() {
       <div className="grid gap-6 md:grid-cols-3 max-w-5xl">
         {/* Left Column: Avatar & Summary Card */}
         <Card className="bg-surface flex flex-col items-center p-6 text-center border border-border shadow-sm">
-          <div className="grid size-24 place-items-center rounded-full border-4 border-accent/20 bg-brand-light text-3xl font-extrabold text-brand mb-4 shadow-inner">
-            {user?.name
-              ?.split(' ')
-              .map((part) => part[0])
-              .join('')
-              .slice(0, 2)
-              .toUpperCase() || 'AD'}
+          <div className="grid size-24 place-items-center rounded-full border-4 border-accent/20 bg-brand-light text-3xl font-extrabold text-brand mb-4 shadow-inner overflow-hidden">
+            {user?.profile?.photo && !imgError ? (
+              <img
+                src={user.profile.photo}
+                alt="Avatar"
+                className="size-full object-cover"
+                onError={() => setImgError(true)}
+              />
+            ) : (
+              user?.name
+                ?.split(' ')
+                .map((part) => part[0])
+                .join('')
+                .slice(0, 2)
+                .toUpperCase() || 'AD'
+            )}
           </div>
           <h3 className="text-xl font-bold text-brand truncate w-full">{user?.name}</h3>
           <p className="text-sm font-semibold text-accent/80 tracking-wide uppercase mt-1">Administrator</p>

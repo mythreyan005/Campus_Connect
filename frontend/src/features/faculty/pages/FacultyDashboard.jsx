@@ -10,7 +10,6 @@ import { Loader2, AlertCircle } from 'lucide-react'
 const statPaths = {
   'Assigned Classes': '/faculty/classes',
   'Total Students': '/faculty/students',
-  'Pending Marks': '/faculty/marks',
   'Upcoming Lectures': '/faculty/schedule'
 }
 
@@ -76,7 +75,7 @@ export function FacultyDashboard() {
       <PageHeader 
         title="Teacher Dashboard" 
       />
-      <section className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+      <section className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
         {stats.map((stat) => (
           <Card key={stat.label} className="relative border-l-4 border-l-accent bg-surface pb-12">
             <p className="text-sm font-semibold text-text-muted">{stat.label}</p>

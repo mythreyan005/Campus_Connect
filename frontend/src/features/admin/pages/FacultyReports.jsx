@@ -32,6 +32,7 @@ export function FacultyReports() {
     resolutionNotes: ''
   })
   const [updateSuccess, setUpdateSuccess] = useState('')
+  const [updateError, setUpdateError] = useState('')
 
   // Unique departments for filter dropdown
   const departments = Array.from(new Set(reports.map(r => r.department).filter(Boolean)))
@@ -60,6 +61,7 @@ export function FacultyReports() {
       resolutionNotes: report.resolutionNotes || ''
     })
     setUpdateSuccess('')
+    setUpdateError('')
   }
 
   const handleAdminFormChange = (e) => {
@@ -72,9 +74,28 @@ export function FacultyReports() {
   const handleUpdateStatus = async (e) => {
     e.preventDefault()
     setUpdateSuccess('')
+    setUpdateError('')
+
+    const validStatuses = ['Pending', 'In Progress', 'Resolved', 'Rejected']
+    if (!validStatuses.includes(adminForm.status)) {
+      setUpdateError('Please select a valid ticket status.')
+      return
+    }
+    if (!adminForm.adminResponse.trim()) {
+      setUpdateError('Admin response is required.')
+      return
+    }
+    if (['Resolved', 'Rejected'].includes(adminForm.status) && !adminForm.resolutionNotes.trim()) {
+      setUpdateError('Resolution remarks are required before closing a ticket.')
+      return
+    }
 
     try {
-      const updated = await updateReport(selectedReport.id, adminForm)
+      const updated = await updateReport(selectedReport.id, {
+        status: adminForm.status,
+        adminResponse: adminForm.adminResponse.trim(),
+        resolutionNotes: adminForm.resolutionNotes.trim(),
+      })
       setUpdateSuccess('Ticket status updated successfully!')
       
       // Update selected report view locally with fresh data from backend (including history logs)
@@ -89,7 +110,7 @@ export function FacultyReports() {
         })
       }
     } catch (err) {
-      // Handled by context error
+      setUpdateError(err.message || 'Failed to update ticket status.')
     }
   }
 
@@ -239,7 +260,7 @@ export function FacultyReports() {
               <p className="text-sm mt-1">Adjust your search or filter parameters.</p>
             </div>
           ) : (
-            <table className="w-full min-w-[800px] border-collapse text-left text-sm">
+            <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-y border-border bg-surface-muted text-xs uppercase tracking-wide text-brand">
                   <th className="px-4 py-3 font-bold">Report ID</th>
@@ -271,7 +292,7 @@ export function FacultyReports() {
                       </span>
                     </td>
                     <td className="px-4 py-4">
-                      <span className={`border px-2.5 py-1 rounded-md text-xxs font-bold uppercase tracking-wider ${getStatusColor(report.status)}`}>
+                      <span className={`border px-2.5 py-1 rounded-md text-xxs font-bold uppercase tracking-wider whitespace-nowrap ${getStatusColor(report.status)}`}>
                         {report.status}
                       </span>
                     </td>
@@ -480,6 +501,13 @@ export function FacultyReports() {
                     <div className="flex items-center gap-2 p-3 border border-[#486B5B]/35 bg-[#486B5B]/10 text-[#2f5546] rounded-md text-xs font-semibold">
                       <CheckCircle size={14} className="shrink-0" />
                       <span>{updateSuccess}</span>
+                    </div>
+                  )}
+
+                  {updateError && (
+                    <div className="flex items-center gap-2 p-3 border border-error/40 bg-error/10 text-[#8B3A2A] rounded-md text-xs font-semibold">
+                      <AlertCircle size={14} className="shrink-0" />
+                      <span>{updateError}</span>
                     </div>
                   )}
 

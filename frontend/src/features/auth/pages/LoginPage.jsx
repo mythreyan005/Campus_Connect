@@ -5,6 +5,7 @@ import { LogoImage } from '../../../components/images/LogoImage.jsx'
 import { getPostLoginPath } from '../../../lib/navigation.js'
 import { useAuth } from '../../../hooks/useAuth.js'
 import { AuthPageLayout, authFieldClassName } from '../components/AuthPageLayout.jsx'
+import { isValidEmail } from '../../../lib/validation.js'
 
 export function LoginPage() {
   const { login } = useAuth()
@@ -19,6 +20,16 @@ export function LoginPage() {
     const formData = new FormData(event.currentTarget)
     const identifier = String(formData.get('identifier') || '').trim()
     const password = String(formData.get('password') || '')
+
+    if (!isValidEmail(identifier)) {
+      setError('Please enter a valid university email address.')
+      return
+    }
+
+    if (!password.trim()) {
+      setError('Password is required.')
+      return
+    }
 
     try {
       const dashboardPath = await login({
@@ -44,12 +55,7 @@ export function LoginPage() {
             </p>
           </div>
 
-          <div className="max-w-md rounded-md border border-accent/35 bg-white/5 p-5 backdrop-blur-sm">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent">Campus notice</p>
-            <p className="mt-3 text-sm leading-6 text-surface-muted">
-              Semester VI attendance review closes on <span className="font-semibold text-white">24 May 2026</span>.
-            </p>
-          </div>
+
         </div>
       }
     >
@@ -96,11 +102,7 @@ export function LoginPage() {
           />
         </label>
 
-        <div className="mt-4 flex justify-end text-sm">
-          <Link className="font-semibold text-brand hover:underline" to="/auth/forgot-password">
-            Forgot password?
-          </Link>
-        </div>
+
 
         <Button className="mt-6 w-full !bg-[#1a2e44] !text-white" type="submit">
   Sign in

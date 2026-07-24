@@ -1,5 +1,5 @@
-const studentEmail = 'student1@campus.edu';
-const studentPassword = 'StudentPass123';
+const studentEmail = 'student1@campus';
+const studentPassword = 'student123';
 
 async function main() {
   try {
@@ -36,7 +36,7 @@ async function main() {
         ...headers
       },
       body: JSON.stringify({
-        assignmentId: '1',
+        assignmentId: '21',
         fileName: 'Updated_Assignment_1.pdf',
         content: 'data:application/pdf;base64,JVBERi0xLjQKJSDi48/TCg==' // Mock base64 content
       })

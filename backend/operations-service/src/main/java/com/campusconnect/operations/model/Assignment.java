@@ -26,6 +26,10 @@ public class Assignment {
 
     private Long createdByFacultyId;
 
+    private String questionFileName;
+
+    private String questionContent;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;

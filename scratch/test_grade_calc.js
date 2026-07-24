@@ -1,5 +1,5 @@
-const studentEmail = 'student1@campus.edu';
-const studentPassword = 'StudentPass123';
+const studentEmail = 'student1@campus';
+const studentPassword = 'student123';
 
 async function main() {
   try {

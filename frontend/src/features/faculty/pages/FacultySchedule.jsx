@@ -8,18 +8,66 @@ import { Loader2, AlertCircle, Calendar, Plus, Trash2, Edit } from 'lucide-react
 import { useUniversity } from '../../../contexts/UniversityContext.jsx'
 import { defaultFacultyProfile } from '../../../lib/facultyProfile.js'
 
+const TIME_SLOTS = [
+  '09:00 AM - 10:00 AM',
+  '10:00 AM - 11:00 AM',
+  '11:15 AM - 12:15 PM',
+  '01:00 PM - 02:00 PM',
+  '02:00 PM - 03:00 PM',
+  '03:00 PM - 04:00 PM'
+]
+
+const DAYS_OF_WEEK = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday'
+]
+
+const SEMESTERS_BY_YEAR = {
+  '1st Year': ['I', 'II'],
+  '2nd Year': ['I', 'II', 'III', 'IV'],
+  '3rd Year': ['I', 'II', 'III', 'IV', 'V', 'VI'],
+  '4th Year': ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII']
+}
+
 export function FacultySchedule() {
   const { token, user } = useAuth()
-  const { db } = useUniversity()
-  
-  const profile = { ...defaultFacultyProfile, ...user?.profile }
-
+  const { db, refresh } = useUniversity()
   // Get assigned courses details for the logged-in faculty
   const facultyRecord = (db?.facultyRecords || []).find(
     f => f.email?.toLowerCase() === user?.email?.toLowerCase()
   )
+
+  const profile = {
+    ...defaultFacultyProfile,
+    ...user?.profile,
+    employeeId: facultyRecord?.employee_id || user?.profile?.employeeId || defaultFacultyProfile.employeeId,
+    department: facultyRecord?.department_id
+      ? ((db?.departmentRecords || []).find(d => d.id === facultyRecord.department_id)?.name || defaultFacultyProfile.department)
+      : (user?.profile?.department || defaultFacultyProfile.department),
+    designation: facultyRecord?.designation || user?.profile?.designation || defaultFacultyProfile.designation
+  }
+
+  // Form states
+  const [formData, setFormData] = useState({
+    subjectName: '',
+    section: '',
+    dept: '',
+    yr: '',
+    semester: '',
+    roomNumber: '',
+    timeSlot: '',
+    startTime: '',
+    endTime: '',
+    lectureDate: '', // used for Day of Week name
+    status: 'Scheduled'
+  })
+
   const assignedSections = (db?.sectionRecords || []).filter(
-    s => s.faculty_id === facultyRecord?.id
+    s => Number(s.faculty_id) === Number(facultyRecord?.id)
   )
   const assignedCourses = []
   const seenCourseIds = new Set()
@@ -32,6 +80,11 @@ export function FacultySchedule() {
       }
     }
   })
+
+  const selectedCourse = assignedCourses.find(c => c.title === formData.subjectName)
+  const sectionsForCourse = selectedCourse
+    ? assignedSections.filter(sec => sec.course_id === selectedCourse.id)
+    : []
 
   const departmentOptions = (db?.departmentRecords && db.departmentRecords.length > 0)
     ? db.departmentRecords.map(d => d.name)
@@ -46,23 +99,11 @@ export function FacultySchedule() {
   const [schedules, setSchedules] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [viewMode, setViewMode] = useState('grid')
 
   // Form states
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState(null)
-  const [formData, setFormData] = useState({
-    subjectName: '',
-    section: '',
-    dept: '',
-    yr: '',
-    semester: '',
-    roomNumber: '',
-    timeSlot: '',
-    startTime: '',
-    endTime: '',
-    lectureDate: '', // used for Day of Week name
-    status: 'Scheduled'
-  })
 
   // Table Filters
   const [filterDept, setFilterDept] = useState('All')
@@ -106,13 +147,24 @@ export function FacultySchedule() {
 
   const handleInputChange = (e) => {
     const { name, value } = e.target
-    setFormData((prev) => ({ ...prev, [name]: value }))
+    setFormData((prev) => {
+      const nextData = { ...prev, [name]: value }
+      if (name === 'yr') {
+        nextData.semester = ''
+      }
+      if (name === 'subjectName') {
+        const course = assignedCourses.find(c => c.title === value)
+        const courseSecs = course ? assignedSections.filter(sec => sec.course_id === course.id) : []
+        nextData.section = courseSecs.length > 0 ? courseSecs[0].section_name : ''
+      }
+      return nextData
+    })
   }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    const { subjectName, dept, yr, semester, roomNumber, timeSlot, lectureDate } = formData
-    if (!subjectName.trim() || !dept.trim() || !yr.trim() || !semester.trim() || !roomNumber.trim() || !timeSlot || !lectureDate) {
+    const { subjectName, section, dept, yr, semester, roomNumber, timeSlot, lectureDate } = formData
+    if (!subjectName.trim() || !section.trim() || !dept.trim() || !yr.trim() || !semester.trim() || !roomNumber.trim() || !timeSlot || !lectureDate) {
       alert('Please fill out all fields.')
       return
     }
@@ -153,6 +205,9 @@ export function FacultySchedule() {
         status: 'Scheduled'
       })
       loadSchedules()
+      if (refresh) {
+        await refresh()
+      }
     } catch (err) {
       alert('Failed to save schedule: ' + err.message)
     }
@@ -183,6 +238,9 @@ export function FacultySchedule() {
       await deleteSchedule(id, token)
       alert('Schedule deleted successfully.')
       loadSchedules()
+      if (refresh) {
+        await refresh()
+      }
     } catch (err) {
       alert('Failed to delete schedule: ' + err.message)
     }
@@ -268,7 +326,7 @@ export function FacultySchedule() {
                     onChange={handleInputChange}
                     className="w-full px-3 py-2 border border-border rounded-md text-sm text-text focus:border-accent bg-white"
                   >
-                    <option value="">-- Choose Subject --</option>
+                    <option value="" disabled hidden>-- Choose Subject --</option>
                     {assignedCourses.map(course => (
                       <option key={course.id} value={course.title}>
                         {course.course_code} - {course.title}
@@ -280,7 +338,7 @@ export function FacultySchedule() {
                   </select>
                 </div>
                 
-                <div className="sm:col-span-2 grid gap-4 grid-cols-3">
+                <div className="sm:col-span-2 grid gap-4 grid-cols-4">
                   <div>
                     <label className="block text-sm font-semibold text-text mb-1">Department</label>
                     <select 
@@ -289,9 +347,26 @@ export function FacultySchedule() {
                       onChange={handleInputChange}
                       className="w-full px-3 py-2 border border-border rounded-md text-sm text-text focus:border-accent bg-white"
                     >
-                      <option value="">-- Select --</option>
+                      <option value="" disabled hidden>-- Select --</option>
                       {departmentOptions.map(dept => (
                         <option key={dept} value={dept}>{dept}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold text-text mb-1">Section</label>
+                    <select 
+                      name="section"
+                      value={formData.section}
+                      onChange={handleInputChange}
+                      disabled={!formData.subjectName}
+                      className="w-full px-3 py-2 border border-border rounded-md text-sm text-text focus:border-accent bg-white disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <option value="" disabled hidden>-- Select --</option>
+                      {sectionsForCourse.map(sec => (
+                        <option key={sec.id} value={sec.section_name}>
+                          Section {sec.section_name}
+                        </option>
                       ))}
                     </select>
                   </div>
@@ -303,7 +378,7 @@ export function FacultySchedule() {
                       onChange={handleInputChange}
                       className="w-full px-3 py-2 border border-border rounded-md text-sm text-text focus:border-accent bg-white"
                     >
-                      <option value="">-- Select --</option>
+                      <option value="" disabled hidden>-- Select --</option>
                       <option value="1st Year">1st Year</option>
                       <option value="2nd Year">2nd Year</option>
                       <option value="3rd Year">3rd Year</option>
@@ -316,17 +391,13 @@ export function FacultySchedule() {
                       name="semester"
                       value={formData.semester}
                       onChange={handleInputChange}
-                      className="w-full px-3 py-2 border border-border rounded-md text-sm text-text focus:border-accent bg-white"
+                      disabled={!formData.yr}
+                      className="w-full px-3 py-2 border border-border rounded-md text-sm text-text focus:border-accent bg-white disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      <option value="">-- Select --</option>
-                      <option value="I">I</option>
-                      <option value="II">II</option>
-                      <option value="III">III</option>
-                      <option value="IV">IV</option>
-                      <option value="V">V</option>
-                      <option value="VI">VI</option>
-                      <option value="VII">VII</option>
-                      <option value="VIII">VIII</option>
+                      <option value="" disabled hidden>-- Select --</option>
+                      {formData.yr && (SEMESTERS_BY_YEAR[formData.yr] || []).map(sem => (
+                        <option key={sem} value={sem}>{sem}</option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -352,7 +423,7 @@ export function FacultySchedule() {
                     onChange={handleInputChange}
                     className="w-full px-3 py-2 border border-border rounded-md text-sm text-text focus:border-accent bg-white"
                   >
-                    <option value="">-- Select Day --</option>
+                    <option value="" disabled hidden>-- Select Day --</option>
                     <option value="Monday">Monday</option>
                     <option value="Tuesday">Tuesday</option>
                     <option value="Wednesday">Wednesday</option>
@@ -371,7 +442,7 @@ export function FacultySchedule() {
                   onChange={handleInputChange}
                   className="w-full px-3 py-2 border border-border rounded-md text-sm text-text focus:border-accent bg-white"
                 >
-                  <option value="">-- Choose class time slot --</option>
+                  <option value="" disabled hidden>-- Choose class time slot --</option>
                   <option value="09:00 AM - 10:00 AM">09:00 AM - 10:00 AM</option>
                   <option value="10:00 AM - 11:00 AM">10:00 AM - 11:00 AM</option>
                   <option value="11:15 AM - 12:15 PM">11:15 AM - 12:15 PM</option>
@@ -447,7 +518,31 @@ export function FacultySchedule() {
                 <option value="VII">VII</option>
                 <option value="VIII">VIII</option>
               </select>
-            </div>
+          </div>
+        </div>
+
+        {/* View mode toggle */}
+        <div className="flex border-b border-border mb-4">
+            <button
+              onClick={() => setViewMode('grid')}
+              className={`px-4 py-2 text-sm font-semibold border-b-2 transition ${
+                viewMode === 'grid'
+                  ? 'border-brand text-brand'
+                  : 'border-transparent text-text-muted hover:text-brand'
+              }`}
+            >
+              Timetable Grid
+            </button>
+            <button
+              onClick={() => setViewMode('list')}
+              className={`px-4 py-2 text-sm font-semibold border-b-2 transition ${
+                viewMode === 'list'
+                  ? 'border-brand text-brand'
+                  : 'border-transparent text-text-muted hover:text-brand'
+              }`}
+            >
+              Schedules List
+            </button>
           </div>
 
           {loading ? (
@@ -463,6 +558,94 @@ export function FacultySchedule() {
           ) : filteredSchedules.length === 0 ? (
             <div className="text-center py-8 text-text-muted font-medium bg-white rounded-lg border border-border">
               {schedules.length === 0 ? 'No lecture schedules configured.' : 'No schedules match active filters.'}
+            </div>
+          ) : viewMode === 'grid' ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-center text-sm border-collapse border border-border">
+                <thead>
+                  <tr className="border-b border-border bg-surface-muted text-brand uppercase text-xs">
+                    <th className="p-3 font-bold border-r border-border text-left w-24">Day</th>
+                    {TIME_SLOTS.map((slot) => (
+                      <th key={slot} className="p-3 font-bold border-r border-border text-center text-xxs tracking-wider w-1/6">
+                        {slot}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {DAYS_OF_WEEK.map((day) => (
+                    <tr key={day} className="border-b border-border hover:bg-brand-light/30">
+                      <td className="p-3 font-semibold text-brand bg-surface-muted/50 border-r border-border text-left">
+                        {day}
+                      </td>
+                      {TIME_SLOTS.map((slot) => {
+                        // Find schedule for this day and slot
+                        const match = filteredSchedules.find(
+                          (s) => s.lectureDate === day && `${s.startTime} - ${s.endTime}` === slot
+                        )
+                        return (
+                          <td key={slot} className="p-2 border-r border-border text-center align-middle relative min-h-[80px]">
+                            {match ? (
+                              <div className="bg-white border-l-4 border-l-brand rounded shadow-sm p-2 text-left relative group">
+                                <div className="font-bold text-text-heading text-xs truncate" title={match.subjectName}>
+                                  {match.subjectName}
+                                </div>
+                                <div className="text-[10px] text-text-muted mt-0.5 truncate">
+                                  {match.dept?.split(' ')[0]} | {match.semester} ({match.section || 'A'})
+                                </div>
+                                <div className="text-[10px] text-accent font-semibold mt-1">
+                                  Room {match.roomNumber}
+                                </div>
+                                
+                                {/* Hover actions */}
+                                <div className="absolute right-1 top-1 hidden group-hover:flex bg-white/90 rounded border shadow p-0.5 gap-0.5">
+                                  <button
+                                    onClick={() => handleEdit(match)}
+                                    className="text-brand hover:text-accent p-0.5"
+                                    title="Edit"
+                                  >
+                                    <Edit className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    onClick={() => handleDelete(match.id)}
+                                    className="text-red-600 hover:text-red-800 p-0.5"
+                                    title="Delete"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <button
+                                onClick={() => {
+                                  setFormData({
+                                    subjectName: '',
+                                    section: '',
+                                    dept: filterDept !== 'All' ? filterDept : (profile.department || departmentOptions[0] || ''),
+                                    yr: filterYr !== 'All' ? filterYr : '1st Year',
+                                    semester: filterSemester !== 'All' ? filterSemester : 'I',
+                                    roomNumber: '',
+                                    timeSlot: slot,
+                                    startTime: slot.split(' - ')[0],
+                                    endTime: slot.split(' - ')[1],
+                                    lectureDate: day,
+                                    status: 'Scheduled'
+                                  })
+                                  setShowForm(true)
+                                }}
+                                className="opacity-0 hover:opacity-100 w-full h-full absolute inset-0 flex items-center justify-center text-accent transition-opacity duration-200"
+                                title={`Schedule class for ${day} at ${slot}`}
+                              >
+                                <Plus className="h-5 w-5 bg-brand-light p-1 rounded-full border border-accent/20" />
+                              </button>
+                            )}
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           ) : (
             <div className="overflow-x-auto">

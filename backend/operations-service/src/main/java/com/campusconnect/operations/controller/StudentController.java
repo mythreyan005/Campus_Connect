@@ -35,6 +35,7 @@ public class StudentController {
     private final StudentAttendanceRepository studentAttendanceRepository;
     private final SubmissionContentRepository submissionContentRepository;
     private final CalendarEventRepository calendarEventRepository;
+    private final TimetableRepository timetableRepository;
 
     public StudentController(
             StudentRepository studentRepository,
@@ -52,7 +53,8 @@ public class StudentController {
             SectionRepository sectionRepository,
             StudentAttendanceRepository studentAttendanceRepository,
             SubmissionContentRepository submissionContentRepository,
-            CalendarEventRepository calendarEventRepository
+            CalendarEventRepository calendarEventRepository,
+            TimetableRepository timetableRepository
     ) {
         this.studentRepository = studentRepository;
         this.enrollmentRepository = enrollmentRepository;
@@ -70,6 +72,7 @@ public class StudentController {
         this.studentAttendanceRepository = studentAttendanceRepository;
         this.submissionContentRepository = submissionContentRepository;
         this.calendarEventRepository = calendarEventRepository;
+        this.timetableRepository = timetableRepository;
     }
 
     private String getAuthenticatedRegNo() {
@@ -160,6 +163,10 @@ public class StudentController {
         Optional<StudentAttendance> attendance = studentAttendanceRepository.findByStudentId(student.getRegNo());
         List<StudentAttendance> attList = attendance.isPresent() ? List.of(attendance.get()) : List.of();
 
+        List<Timetable> studentTimetable = sectionIds.isEmpty()
+                ? List.of()
+                : timetableRepository.findBySectionIdIn(sectionIds);
+
         return ResponseEntity.ok(Map.ofEntries(
                 Map.entry("departments", departments),
                 Map.entry("semesters", semesters),
@@ -167,7 +174,7 @@ public class StudentController {
                 Map.entry("faculty", faculty),
                 Map.entry("courses", courses),
                 Map.entry("sections", sections),
-                Map.entry("timetable", List.of()),
+                Map.entry("timetable", studentTimetable),
                 Map.entry("students", List.of(student)),
                 Map.entry("courseEnrollments", enrollments),
                 Map.entry("assignments", assignments),

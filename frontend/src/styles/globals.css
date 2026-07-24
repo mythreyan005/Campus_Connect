@@ -114,3 +114,12 @@ header p,
 header span {
   font-family: "IBM Plex Sans", sans-serif;
 }
+
+@keyframes drawerSlideIn {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+.animate-drawer-slide-in {
+  animation: drawerSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

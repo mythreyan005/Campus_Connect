@@ -9,7 +9,7 @@ import { User, Mail, Calendar, Phone, MapPin, Award, BookOpen, Clock, AlertTrian
 
 export function AdminStudentDetail() {
   const { id } = useParams() // This represents the student email
-  const { db } = useUniversity()
+  const { db, enrollStudentInCourse, unenrollStudentFromCourse } = useUniversity()
 
   // Find dynamic student record by email
   const student = db.students.find(
@@ -21,8 +21,8 @@ export function AdminStudentDetail() {
       <div className="p-6 text-center">
         <h2 className="font-serif text-2xl font-semibold text-brand">Student Not Found</h2>
         <p className="mt-2 text-sm text-text-muted">No student record corresponds to email: {id}</p>
-        <Button as={Link} to="/admin/students" className="mt-4" variant="secondary">
-          Back to Student Management
+        <Button as={Link} to="/admin/users" className="mt-4" variant="secondary">
+          Back to User Management
         </Button>
       </div>
     )
@@ -52,8 +52,8 @@ export function AdminStudentDetail() {
   return (
     <>
       <div className="mb-4">
-        <Button as={Link} to="/admin/students" variant="secondary" className="text-sm px-3 py-1">
-          &larr; Back to Student Management
+        <Button as={Link} to="/admin/users" variant="secondary" className="text-sm px-3 py-1">
+          &larr; Back to User Management
         </Button>
       </div>
 
@@ -112,6 +112,38 @@ export function AdminStudentDetail() {
                 <span className="text-xs font-bold uppercase tracking-wider text-text-muted">Local Address</span>
                 <p className="mt-1 text-xs text-text leading-relaxed whitespace-pre-wrap">{student.address}</p>
               </div>
+            </div>
+          </Card>
+
+          {/* Manage Course Enrollments */}
+          <Card className="p-6 bg-surface">
+            <h3 className="font-serif text-lg font-semibold text-brand mb-4">Manage Course Enrollments</h3>
+            <div className="space-y-3">
+              {db.courseCatalog
+                .filter((c) => String(c.department_id) === String(student.department_id) || Number(c.department_id) === 1) // Fallback support
+                .map((course) => {
+                  const enrolled = studentCourses.some((c) => c.courseCode === course.course_code)
+                  return (
+                    <label key={course.id} className="flex items-start gap-3 text-sm font-medium text-text cursor-pointer hover:bg-brand-light p-2 rounded-md">
+                      <input
+                        type="checkbox"
+                        checked={enrolled}
+                        onChange={async () => {
+                          if (enrolled) {
+                            await unenrollStudentFromCourse(student.id, course.id)
+                          } else {
+                            await enrollStudentInCourse(student.id, course.id)
+                          }
+                        }}
+                        className="mt-1 rounded border-border text-brand focus:ring-brand size-4"
+                      />
+                      <div>
+                        <p className="font-semibold text-brand">{course.course_code} - {course.title}</p>
+                        <p className="text-xs text-text-muted">{course.credits} Credits • Semester {course.semester}</p>
+                      </div>
+                    </label>
+                  )
+                })}
             </div>
           </Card>
 

@@ -5,7 +5,50 @@ import { Button } from '../../../components/common/Button.jsx'
 import { formControlClassName } from '../../../lib/formStyles.js'
 import { useUniversity } from '../../../contexts/UniversityContext.jsx'
 import { useAuth } from '../../../hooks/useAuth.js'
-import { Upload, CheckCircle2, Clock, Award, Info } from 'lucide-react'
+import { Upload, CheckCircle2, Clock, Award, Info, Download, X } from 'lucide-react'
+import { FILE_LIMITS, FILE_TYPES, isBeforeToday, validateFile } from '../../../lib/validation.js'
+
+const getScoreColorInfo = (marks) => {
+  if (marks === null || marks === undefined) {
+    return {
+      text: 'text-text-muted',
+      bg: 'bg-surface-muted border-border',
+      border: 'border-border',
+      label: 'Pending'
+    }
+  }
+  const score = Number(marks)
+  if (score >= 90) {
+    return {
+      text: 'text-[#2f5546]',
+      bg: 'bg-[#486B5B]/10',
+      border: 'border-[#486B5B]/30',
+      label: 'Excellent'
+    }
+  }
+  if (score >= 75) {
+    return {
+      text: 'text-[#1b365d]',
+      bg: 'bg-[#1b365d]/10',
+      border: 'border-[#1b365d]/30',
+      label: 'Good'
+    }
+  }
+  if (score >= 50) {
+    return {
+      text: 'text-[#8c520a]',
+      bg: 'bg-[#8c520a]/10',
+      border: 'border-[#8c520a]/30',
+      label: 'Average'
+    }
+  }
+  return {
+    text: 'text-[#8B3A2A]',
+    bg: 'bg-[#8B3A2A]/10',
+    border: 'border-[#8B3A2A]/30',
+    label: 'Needs Improvement'
+  }
+}
 
 export function StudentAssignments() {
   const { db, submitAssignment, deleteSubmission, refreshAssignments } = useUniversity()
@@ -30,6 +73,7 @@ export function StudentAssignments() {
   
   const [toast, setToast] = useState(null)
   const [deleteConfirmId, setDeleteConfirmId] = useState(null)
+  const [selectedFeedbackAsm, setSelectedFeedbackAsm] = useState(null)
 
   const showToast = (message, type) => {
     setToast({ message, type })
@@ -66,6 +110,23 @@ export function StudentAssignments() {
   const handleFileUpload = async (id, event) => {
     const file = event.target.files[0]
     if (!file) return
+    const assignment = studentAssignments.find((item) => String(item.id) === String(id))
+    if (assignment?.dueDate && isBeforeToday(assignment.dueDate)) {
+      showToast('Submission deadline has passed for this assignment.', 'error')
+      event.target.value = ''
+      return
+    }
+    const fileError = validateFile(file, {
+      label: 'Assignment submission',
+      required: true,
+      extensions: FILE_TYPES.pdf,
+      maxSizeBytes: FILE_LIMITS.assignmentPdf,
+    })
+    if (fileError) {
+      showToast(fileError, 'error')
+      event.target.value = ''
+      return
+    }
 
     const readFileAsBase64 = (file) => {
       return new Promise((resolve, reject) => {
@@ -90,6 +151,22 @@ export function StudentAssignments() {
       showToast(err.message || 'Failed to upload assignment.', 'error');
     }
   }
+
+  const handleDownload = (fileName, base64Content) => {
+    let url;
+    if (base64Content) {
+      url = base64Content;
+    } else {
+      return;
+    }
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
 
   const handleDeleteSubmission = async (id) => {
     try {
@@ -124,7 +201,8 @@ export function StudentAssignments() {
       fileName: submission ? submission.fileName : null,
       submittedAt: submission ? submission.submittedAt : null,
       marks: submission ? submission.marks : null,
-      feedback: submission ? submission.feedback : ''
+      feedback: submission ? submission.feedback : '',
+      content: submission ? submission.content : null
     }
   })
 
@@ -182,7 +260,7 @@ export function StudentAssignments() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+          <table className="w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-y border-border bg-surface-muted text-xs uppercase tracking-wide text-brand">
                 <th className="px-3 py-3 font-bold">Subject</th>
@@ -206,7 +284,24 @@ export function StudentAssignments() {
                         )}
                       </div>
                     </td>
-                    <td className="px-3 py-4 font-semibold text-text">{asm.title}</td>
+                    <td className="px-3 py-4 font-semibold text-text">
+                      {asm.questionFileName ? (
+                        <a
+                          href="#"
+                          onClick={(e) => {
+                            e.preventDefault()
+                            handleDownload(asm.questionFileName, asm.questionContent)
+                          }}
+                          className="text-brand hover:underline inline-flex items-center gap-1.5 cursor-pointer"
+                          title={`Click to download questions: ${asm.questionFileName}`}
+                        >
+                          <Download className="h-4 w-4 shrink-0 text-brand" />
+                          <span>{asm.title}</span>
+                        </a>
+                      ) : (
+                        <span>{asm.title}</span>
+                      )}
+                    </td>
                     <td className="px-3 py-4 text-text-muted font-medium">{asm.dueDate}</td>
                     <td className="px-3 py-4">
                       <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-bold ${
@@ -221,17 +316,24 @@ export function StudentAssignments() {
                     </td>
                     <td className="px-3 py-4">
                       {asm.status === 'Graded' ? (
-                        <div className="flex flex-col gap-1">
-                          <span className="text-xs font-bold text-brand flex items-center gap-1">
-                            <Award className="h-3.5 w-3.5" />
-                            {asm.marks} / 100
-                          </span>
-                          {asm.feedback && (
-                            <span className="text-[10px] text-text-muted max-w-[180px] leading-relaxed italic border-l-2 border-brand/20 pl-1">
-                              "{asm.feedback}"
-                            </span>
-                          )}
-                        </div>
+                        (() => {
+                          const scoreColor = getScoreColorInfo(asm.marks)
+                          return (
+                            <div className="flex flex-col items-start gap-1">
+                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold border ${scoreColor.bg} ${scoreColor.text} ${scoreColor.border}`}>
+                                <Award className="h-3.5 w-3.5" />
+                                {asm.marks} / 100
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedFeedbackAsm(asm)}
+                                className="text-[10px] text-brand hover:underline font-bold mt-0.5 text-left inline-flex items-center gap-0.5 cursor-pointer"
+                              >
+                                View Feedback &rarr;
+                              </button>
+                            </div>
+                          )
+                        })()
                       ) : (
                         <span className="text-xs text-text-muted flex items-center gap-1 font-medium">
                           <Info className="h-3 w-3" />
@@ -249,24 +351,35 @@ export function StudentAssignments() {
                           <span className="text-[10px] text-text-muted flex items-center gap-0.5 mb-1">
                             <Clock className="h-3 w-3" /> {asm.submittedAt}
                           </span>
-                          <div className="flex items-center gap-2 mt-1">
+                           <div className="flex items-center gap-2 mt-1">
                             <Button 
-                              as="label"
+                              as={asm.status === 'Graded' ? 'span' : 'label'}
                               variant="secondary"
-                              className="h-7 min-h-0 px-2.5 text-[11px] font-bold cursor-pointer inline-flex items-center"
+                              className={`h-7 min-h-0 px-2.5 text-[11px] font-bold inline-flex items-center ${
+                                asm.status === 'Graded' 
+                                  ? 'opacity-40 cursor-not-allowed bg-[#e7ecef]/50 border-border text-text-muted pointer-events-none' 
+                                  : 'cursor-pointer'
+                              }`}
                             >
                               Update PDF
-                              <input 
-                                type="file" 
-                                accept=".pdf" 
-                                className="hidden" 
-                                onChange={(e) => handleFileUpload(asm.id, e)}
-                              />
+                              {asm.status !== 'Graded' && (
+                                <input 
+                                  type="file" 
+                                  accept=".pdf" 
+                                  className="hidden" 
+                                  onChange={(e) => handleFileUpload(asm.id, e)}
+                                />
+                              )}
                             </Button>
                             <Button 
                               variant="secondary"
-                              className="h-7 min-h-0 px-2.5 text-[11px] font-bold border-[#8B3A2A]/30 text-[#8B3A2A] hover:bg-[#8B3A2A]/10 hover:text-[#8B3A2A]"
-                              onClick={() => setDeleteConfirmId(asm.id)}
+                              className={`h-7 min-h-0 px-2.5 text-[11px] font-bold ${
+                                asm.status === 'Graded' 
+                                  ? 'opacity-40 cursor-not-allowed bg-[#e7ecef]/50 border-border text-text-muted pointer-events-none' 
+                                  : 'border-[#8B3A2A]/30 text-[#8B3A2A] hover:bg-[#8B3A2A]/10 hover:text-[#8B3A2A]'
+                              }`}
+                              onClick={asm.status === 'Graded' ? undefined : () => setDeleteConfirmId(asm.id)}
+                              disabled={asm.status === 'Graded'}
                             >
                               Delete PDF
                             </Button>
@@ -275,17 +388,23 @@ export function StudentAssignments() {
                       ) : (
                         <div className="flex items-center gap-2">
                           <Button 
-                            as="label"
+                            as={asm.status === 'Graded' ? 'span' : 'label'}
                             variant="secondary"
-                            className="h-7 min-h-0 px-2.5 text-[11px] font-bold cursor-pointer inline-flex items-center"
+                            className={`h-7 min-h-0 px-2.5 text-[11px] font-bold inline-flex items-center ${
+                              asm.status === 'Graded' 
+                                ? 'opacity-40 cursor-not-allowed bg-[#e7ecef]/50 border-border text-text-muted pointer-events-none' 
+                                : 'cursor-pointer'
+                            }`}
                           >
                             Upload PDF
-                            <input 
-                              type="file" 
-                              accept=".pdf" 
-                              className="hidden" 
-                              onChange={(e) => handleFileUpload(asm.id, e)}
-                            />
+                            {asm.status !== 'Graded' && (
+                              <input 
+                                type="file" 
+                                accept=".pdf" 
+                                className="hidden" 
+                                onChange={(e) => handleFileUpload(asm.id, e)}
+                              />
+                            )}
                           </Button>
                         </div>
                       )}
@@ -315,7 +434,7 @@ export function StudentAssignments() {
             </p>
             <div className="mt-6 flex justify-end gap-2">
               <Button onClick={() => setDeleteConfirmId(null)} type="button" variant="secondary">
-                Not Make Changes
+                Cancel
               </Button>
               <Button 
                 className="bg-[#8B3A2A] hover:bg-[#722F22] text-white" 
@@ -323,6 +442,118 @@ export function StudentAssignments() {
                 type="button"
               >
                 Delete
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Grade & Feedback Side Drawer */}
+      {selectedFeedbackAsm && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          {/* Backdrop overlay */}
+          <div 
+            className="fixed inset-0 bg-brand/50 backdrop-blur-sm transition-opacity duration-300"
+            onClick={() => setSelectedFeedbackAsm(null)}
+          />
+          
+          {/* Drawer content panel (slides in from right) */}
+          <div className="relative z-10 w-full max-w-md bg-white h-screen shadow-2xl border-l border-border p-6 flex flex-col justify-between overflow-y-auto transform transition-transform duration-300 translate-x-0 animate-drawer-slide-in">
+            <div>
+              {/* Top Row: Close Action */}
+              <div className="flex items-center justify-between border-b border-border pb-4 mb-4">
+                <span className="text-xs font-bold uppercase tracking-[0.16em] text-accent">Grade & Feedback Details</span>
+                <button 
+                  onClick={() => setSelectedFeedbackAsm(null)}
+                  type="button" 
+                  className="rounded-full p-1 text-text-muted hover:bg-brand-light hover:text-brand transition cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* Assignment Title */}
+              <h2 className="font-serif text-xl font-bold text-brand">{selectedFeedbackAsm.title}</h2>
+              <p className="text-xs text-text-muted mt-1 mb-6">{selectedFeedbackAsm.courseCode} — {selectedFeedbackAsm.courseTitle}</p>
+
+              {/* Score Display Panel */}
+              {(() => {
+                const scoreColor = getScoreColorInfo(selectedFeedbackAsm.marks)
+                return (
+                  <div className="flex items-center gap-3 bg-surface-muted p-4 rounded-md border border-border mb-6">
+                    <Award className={`h-8 w-8 ${scoreColor.text}`} />
+                    <div>
+                      <p className="text-[10px] text-text-muted uppercase font-bold tracking-wider">Obtained Score</p>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-2xl font-bold text-brand">{selectedFeedbackAsm.marks} / 100</span>
+                        <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold border ${scoreColor.bg} ${scoreColor.text} ${scoreColor.border}`}>
+                          {scoreColor.label}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })()}
+
+              {/* Metadata details list */}
+              <div className="space-y-3.5 border-t border-border pt-4 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-xs font-semibold text-text-muted">Status</span>
+                  <span className="inline-flex px-2 py-0.5 rounded bg-[#486b5b]/10 text-[#486b5b] text-xs font-bold">
+                    {selectedFeedbackAsm.status}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-xs font-semibold text-text-muted">Evaluated By</span>
+                  <span className="font-bold text-text truncate max-w-[220px]">{selectedFeedbackAsm.createdBy || 'Course Faculty'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-xs font-semibold text-text-muted">Evaluation Date</span>
+                  <span className="font-semibold text-text">{selectedFeedbackAsm.submittedAt || 'N/A'}</span>
+                </div>
+              </div>
+
+              {/* Attachments / Submission Info */}
+              {selectedFeedbackAsm.fileName && (
+                <div className="border-t border-border pt-4 mt-4 text-sm">
+                  <span className="block text-xs font-semibold text-text-muted mb-2">Submitted Attachment</span>
+                  <div className="flex items-center justify-between bg-surface-muted/60 p-2.5 rounded border border-border">
+                    <span className="text-xs font-semibold text-text truncate max-w-[200px]">{selectedFeedbackAsm.fileName}</span>
+                    {selectedFeedbackAsm.content && (
+                      <button
+                        type="button"
+                        onClick={() => handleDownload(selectedFeedbackAsm.fileName, selectedFeedbackAsm.content)}
+                        className="text-xs text-brand hover:underline inline-flex items-center gap-1 cursor-pointer font-bold shrink-0"
+                      >
+                        <Download className="h-3.5 w-3.5" /> Download
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Faculty Feedback Section */}
+              <div className="border-t border-border pt-4 mt-4 text-sm">
+                <span className="block text-xs font-semibold text-text-muted mb-2">Faculty Feedback</span>
+                {selectedFeedbackAsm.feedback ? (
+                  <div className="bg-brand-light/30 border border-brand/10 p-4 rounded-md text-text text-sm leading-relaxed whitespace-pre-wrap">
+                    {selectedFeedbackAsm.feedback}
+                  </div>
+                ) : (
+                  <p className="text-xs text-text-muted italic">No written comment provided.</p>
+                )}
+              </div>
+            </div>
+
+            {/* Bottom Row Close Button */}
+            <div className="border-t border-border pt-4 mt-6">
+              <Button 
+                onClick={() => setSelectedFeedbackAsm(null)} 
+                type="button" 
+                variant="primary" 
+                className="w-full"
+              >
+                Close Details
               </Button>
             </div>
           </div>

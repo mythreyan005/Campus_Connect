@@ -43,6 +43,9 @@ export function CourseDetails() {
   // Find course catalog info
   const course = db.courses.find(c => c.courseCode?.toLowerCase() === courseCode?.toLowerCase())
 
+  const syllabus = materials.find(m => m.isSyllabus === true);
+  const studyMaterialsList = materials.filter(m => m.isSyllabus !== true);
+
   const loadMaterials = useCallback(async () => {
     if (!courseCode || !token) return
     setLoading(true)
@@ -152,61 +155,44 @@ export function CourseDetails() {
           </div>
         </Card>
 
-        {/* Right Side: Study Materials */}
-        <Card className="lg:col-span-2">
-          <div className="flex items-center justify-between border-b border-border pb-4 mb-4">
-            <div className="flex items-center gap-2">
-              <BookOpen className="h-5 w-5 text-brand" />
-              <div>
-                <h2 className="font-serif text-lg font-semibold text-brand">Study Materials & Notes</h2>
-                <p className="text-xs text-text-muted">Lectures slides, notes, and revision papers.</p>
+        {/* Right Side: Syllabus and Study Materials */}
+        <div className="lg:col-span-2 space-y-6">
+          {/* Card 1: Course Syllabus */}
+          <Card className="border-t-4 border-t-brand">
+            <div className="flex items-center justify-between border-b border-border pb-4 mb-4">
+              <div className="flex items-center gap-2">
+                <FileText className="h-5 w-5 text-brand" />
+                <div>
+                  <h2 className="font-serif text-lg font-semibold text-brand">Course Syllabus</h2>
+                  <p className="text-xs text-text-muted">Official learning plan and syllabus for this course.</p>
+                </div>
               </div>
             </div>
-            {!loading && materials.length > 0 && (
-              <span className="rounded-full bg-brand/10 border border-brand/20 px-3 py-1 text-xs font-bold text-brand">
-                {materials.length} Resources
-              </span>
-            )}
-          </div>
 
-          {loading ? (
-            <div className="py-12 flex flex-col items-center justify-center text-text-muted gap-2">
-              <Loader2 className="h-8 w-8 animate-spin text-brand" />
-              <span className="text-sm font-semibold">Loading materials...</span>
-            </div>
-          ) : error ? (
-            <div className="py-8 text-center text-error font-medium">{error}</div>
-          ) : materials.length === 0 ? (
-            <div className="py-12 text-center flex flex-col items-center justify-center text-text-muted gap-3">
-              <File className="h-10 w-10 text-brand/30" />
-              <div>
-                <p className="text-sm font-bold text-brand">No materials uploaded yet</p>
-                <p className="text-xs mt-1">Study materials uploaded by your professors for this class will show up here.</p>
+            {loading ? (
+              <div className="py-4 flex items-center justify-center text-text-muted gap-2">
+                <Loader2 className="h-5 w-5 animate-spin text-brand" />
+                <span className="text-xs font-semibold">Loading syllabus...</span>
               </div>
-            </div>
-          ) : (
-            <div className="grid gap-3">
-              {materials.map((item) => {
-                const style = getFileStyle(item.fileName, item.fileType);
+            ) : syllabus ? (
+              (() => {
+                const style = getFileStyle(syllabus.fileName, syllabus.fileType);
                 return (
-                  <div 
-                    key={item.id} 
-                    className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-4 rounded-md border border-border bg-white hover:border-brand/30 hover:shadow-[0_4px_12px_rgba(23,50,77,0.04)] transition"
-                  >
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-4 rounded-md border border-border bg-white hover:border-brand/30 hover:shadow-[0_4px_12px_rgba(23,50,77,0.04)] transition">
                     <div className="flex items-start gap-3">
                       <div className="mt-1 p-2 rounded border bg-brand-light">
                         <FileText className="h-5 w-5 text-brand" />
                       </div>
                       <div>
-                        <h4 className="font-semibold text-sm text-text leading-tight">{item.fileName}</h4>
+                        <h4 className="font-semibold text-sm text-text leading-tight">{syllabus.fileName}</h4>
                         <div className="mt-1 flex flex-wrap gap-2 items-center text-[11px] text-text-muted">
                           <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${style.color}`}>
                             {style.label}
                           </span>
                           <span>•</span>
-                          <span>By: {item.uploadedBy}</span>
+                          <span>By: {syllabus.uploadedBy}</span>
                           <span>•</span>
-                          <span>Uploaded: {item.uploadDate ? new Date(item.uploadDate).toLocaleDateString('en-IN', {
+                          <span>Uploaded: {syllabus.uploadDate ? new Date(syllabus.uploadDate).toLocaleDateString('en-IN', {
                             day: 'numeric',
                             month: 'short',
                             year: 'numeric'
@@ -218,7 +204,7 @@ export function CourseDetails() {
                       <Button 
                         variant="secondary"
                         className="h-8 min-h-0 text-xs px-3 font-bold flex items-center gap-1"
-                        onClick={() => handleDownload(item.fileUrl, item.fileName)}
+                        onClick={() => handleDownload(syllabus.fileUrl, syllabus.fileName)}
                       >
                         <Download className="h-3.5 w-3.5" />
                         Download
@@ -226,10 +212,93 @@ export function CourseDetails() {
                     </div>
                   </div>
                 );
-              })}
+              })()
+            ) : (
+              <div className="py-6 text-center text-text-muted text-xs font-semibold bg-surface-muted/50 border border-dashed border-border rounded-md">
+                No syllabus uploaded yet by the course instructor.
+              </div>
+            )}
+          </Card>
+
+          {/* Card 2: Study Materials */}
+          <Card>
+            <div className="flex items-center justify-between border-b border-border pb-4 mb-4">
+              <div className="flex items-center gap-2">
+                <BookOpen className="h-5 w-5 text-brand" />
+                <div>
+                  <h2 className="font-serif text-lg font-semibold text-brand">Study Materials & Notes</h2>
+                  <p className="text-xs text-text-muted">Lectures slides, notes, and revision papers.</p>
+                </div>
+              </div>
+              {!loading && studyMaterialsList.length > 0 && (
+                <span className="rounded-full bg-brand/10 border border-brand/20 px-3 py-1 text-xs font-bold text-brand">
+                  {studyMaterialsList.length} Resources
+                </span>
+              )}
             </div>
-          )}
-        </Card>
+
+            {loading ? (
+              <div className="py-12 flex flex-col items-center justify-center text-text-muted gap-2">
+                <Loader2 className="h-8 w-8 animate-spin text-brand" />
+                <span className="text-sm font-semibold">Loading materials...</span>
+              </div>
+            ) : error ? (
+              <div className="py-8 text-center text-error font-medium">{error}</div>
+            ) : studyMaterialsList.length === 0 ? (
+              <div className="py-12 text-center flex flex-col items-center justify-center text-text-muted gap-3">
+                <File className="h-10 w-10 text-brand/30" />
+                <div>
+                  <p className="text-sm font-bold text-brand">No materials uploaded yet</p>
+                  <p className="text-xs mt-1">Study materials uploaded by your professors for this class will show up here.</p>
+                </div>
+              </div>
+            ) : (
+              <div className="grid gap-3">
+                {studyMaterialsList.map((item) => {
+                  const style = getFileStyle(item.fileName, item.fileType);
+                  return (
+                    <div 
+                      key={item.id} 
+                      className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-4 rounded-md border border-border bg-white hover:border-brand/30 hover:shadow-[0_4px_12px_rgba(23,50,77,0.04)] transition"
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="mt-1 p-2 rounded border bg-brand-light">
+                          <FileText className="h-5 w-5 text-brand" />
+                        </div>
+                        <div>
+                          <h4 className="font-semibold text-sm text-text leading-tight">{item.fileName}</h4>
+                          <div className="mt-1 flex flex-wrap gap-2 items-center text-[11px] text-text-muted">
+                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${style.color}`}>
+                              {style.label}
+                            </span>
+                            <span>•</span>
+                            <span>By: {item.uploadedBy}</span>
+                            <span>•</span>
+                            <span>Uploaded: {item.uploadDate ? new Date(item.uploadDate).toLocaleDateString('en-IN', {
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric'
+                            }) : 'Recent'}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="mt-3 sm:mt-0 flex justify-end border-t border-border/50 pt-3 sm:pt-0 sm:border-t-0">
+                        <Button 
+                          variant="secondary"
+                          className="h-8 min-h-0 text-xs px-3 font-bold flex items-center gap-1"
+                          onClick={() => handleDownload(item.fileUrl, item.fileName)}
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          Download
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
+        </div>
       </div>
     </>
   )

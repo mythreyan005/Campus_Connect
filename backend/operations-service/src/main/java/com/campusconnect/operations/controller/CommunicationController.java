@@ -91,6 +91,14 @@ public class CommunicationController {
 
     @PostMapping("/student/chat/send")
     public ResponseEntity<?> sendStudentMessage(@RequestBody ChatSendRequest request) {
+        if (request.getContent() == null || request.getContent().trim().isEmpty()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new MessageResponse("Message content cannot be empty."));
+        }
+        String content = request.getContent().trim();
+        if (content.length() > 1000) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new MessageResponse("Message cannot exceed 1000 characters."));
+        }
+
         String studentEmail = getAuthenticatedUserEmail();
         Optional<Student> optStudent = studentRepository.findByRegNo(getAuthenticatedRegNo());
         if (optStudent.isEmpty()) {
@@ -108,7 +116,7 @@ public class CommunicationController {
                 .senderRole("student")
                 .senderName(optStudent.get().getName() + " (" + optStudent.get().getRegNo() + ")")
                 .recipientEmail(request.getRecipientEmail())
-                .content(request.getContent())
+                .content(content)
                 .timestamp(LocalDateTime.now())
                 .isRead(false)
                 .build();
@@ -120,7 +128,7 @@ public class CommunicationController {
                 .senderEmail(studentEmail)
                 .senderName(optStudent.get().getName())
                 .title("New Message")
-                .description(request.getContent())
+                .description(content)
                 .type("chat")
                 .timestamp(LocalDateTime.now())
                 .isRead(false)
@@ -194,6 +202,14 @@ public class CommunicationController {
 
     @PostMapping("/faculty/chat/send")
     public ResponseEntity<?> sendFacultyMessage(@RequestBody ChatSendRequest request) {
+        if (request.getContent() == null || request.getContent().trim().isEmpty()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new MessageResponse("Message content cannot be empty."));
+        }
+        String content = request.getContent().trim();
+        if (content.length() > 1000) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new MessageResponse("Message cannot exceed 1000 characters."));
+        }
+
         String facultyEmail = getAuthenticatedUserEmail();
         Optional<Faculty> optFaculty = facultyRepository.findByEmailIgnoreCase(facultyEmail);
         if (optFaculty.isEmpty()) {
@@ -210,7 +226,7 @@ public class CommunicationController {
                 .senderRole("faculty")
                 .senderName(optFaculty.get().getName())
                 .recipientEmail(request.getRecipientEmail())
-                .content(request.getContent())
+                .content(content)
                 .timestamp(LocalDateTime.now())
                 .isRead(false)
                 .build();
@@ -222,7 +238,7 @@ public class CommunicationController {
                 .senderEmail(facultyEmail)
                 .senderName(optFaculty.get().getName())
                 .title("New Message")
-                .description(request.getContent())
+                .description(content)
                 .type("chat")
                 .timestamp(LocalDateTime.now())
                 .isRead(false)
@@ -242,6 +258,36 @@ public class CommunicationController {
     public ResponseEntity<?> markFacultyNotificationsRead(@RequestBody NotificationReadRequest request) {
         String facultyEmail = getAuthenticatedUserEmail();
         List<Notification> notifications = notificationRepository.findByRecipientEmailOrderByTimestampDesc(facultyEmail);
+        
+        if (request.getNotificationId() != null) {
+            notifications.stream()
+                    .filter(n -> n.getId().equals(request.getNotificationId()))
+                    .findFirst()
+                    .ifPresent(n -> {
+                        n.setRead(true);
+                        notificationRepository.save(n);
+                    });
+        } else {
+            List<Notification> unread = notifications.stream()
+                    .filter(n -> !n.isRead())
+                    .collect(Collectors.toList());
+            unread.forEach(n -> n.setRead(true));
+            notificationRepository.saveAll(unread);
+        }
+        return ResponseEntity.ok(new MessageResponse("Notifications updated successfully."));
+    }
+
+    @GetMapping("/admin/notifications")
+    public ResponseEntity<?> getAdminNotifications() {
+        String adminEmail = getAuthenticatedUserEmail();
+        List<Notification> list = notificationRepository.findByRecipientEmailOrderByTimestampDesc(adminEmail);
+        return ResponseEntity.ok(list);
+    }
+
+    @PostMapping("/admin/notifications/read")
+    public ResponseEntity<?> markAdminNotificationsRead(@RequestBody NotificationReadRequest request) {
+        String adminEmail = getAuthenticatedUserEmail();
+        List<Notification> notifications = notificationRepository.findByRecipientEmailOrderByTimestampDesc(adminEmail);
         
         if (request.getNotificationId() != null) {
             notifications.stream()

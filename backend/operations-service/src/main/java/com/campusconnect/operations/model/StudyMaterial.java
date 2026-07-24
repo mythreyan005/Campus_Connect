@@ -43,6 +43,8 @@ public class StudyMaterial {
 
     private LocalDateTime uploadedAt;
 
+    private Boolean isSyllabus;
+
     public void prePersist() {
         LocalDateTime now = LocalDateTime.now();
         if (uploadDate == null) {
@@ -50,6 +52,9 @@ public class StudyMaterial {
         }
         if (uploadedAt == null) {
             uploadedAt = now;
+        }
+        if (isSyllabus == null) {
+            isSyllabus = false;
         }
     }
 }

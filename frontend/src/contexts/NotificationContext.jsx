@@ -8,6 +8,7 @@ function iconFor(type) {
   if (type === 'assignment') return 'BookOpen'
   if (type === 'grade') return 'Star'
   if (type === 'chat') return 'MessageSquare'
+  if (type === 'access_request') return 'ClipboardList'
   return 'Bell'
 }
 
@@ -34,7 +35,7 @@ export function NotificationProvider({ children }) {
   }, [role, token])
 
   const syncNotifications = useCallback(async () => {
-    if (!role || !user?.email || !token || !['student', 'faculty'].includes(role)) {
+    if (!role || !user?.email || !token || !['student', 'faculty', 'admin'].includes(role)) {
       setNotifications([])
       return
     }
@@ -77,7 +78,7 @@ export function NotificationProvider({ children }) {
     setNotifications((prev) => prev.map((item) => (
       item.id === id ? { ...item, unread: false } : item
     )))
-    if (role === 'student' || role === 'faculty') {
+    if (role === 'student' || role === 'faculty' || role === 'admin') {
       await api(`/${role}/notifications/read`, {
         method: 'POST',
         body: JSON.stringify({ notificationId: Number(id) }),
@@ -87,7 +88,7 @@ export function NotificationProvider({ children }) {
 
   const markAllRead = useCallback(async () => {
     setNotifications((prev) => prev.map((item) => ({ ...item, unread: false })))
-    if (role === 'student' || role === 'faculty') {
+    if (role === 'student' || role === 'faculty' || role === 'admin') {
       await api(`/${role}/notifications/read`, {
         method: 'POST',
         body: JSON.stringify({}),

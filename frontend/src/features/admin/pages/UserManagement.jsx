@@ -1,83 +1,54 @@
-import { useUniversity } from '../../../contexts/UniversityContext.jsx'
-import { AdminManagementPage } from '../components/AdminManagementPage.jsx'
-
-const fields = [
-  { name: 'email', label: 'University email', required: true, type: 'email' },
-  { name: 'role', label: 'Role', required: true, type: 'select', options: ['Student', 'Faculty', 'Admin'] },
-  { name: 'registration_no', label: 'Registration / Employee ID', required: true },
-  { name: 'authStatus', label: 'Credential status', required: true, type: 'select', options: ['Active', 'Password reset due', 'Blocked'] },
-]
-
-const columns = [
-  {
-    key: 'email',
-    label: 'User Account',
-    render: (record) => (
-      <div>
-        <p className="font-semibold text-brand">{record.email}</p>
-        <p className="text-xs text-text-muted">Account ID: {record.id}</p>
-      </div>
-    ),
-  },
-  {
-    key: 'role',
-    label: 'Role',
-    render: (record) => (
-      <span className="font-semibold capitalize">{record.role}</span>
-    )
-  },
-  { key: 'registration_no', label: 'Reg/Employee ID' },
-  { key: 'authStatus', label: 'Credentials', isStatus: true },
-]
+import { useState, useEffect } from 'react'
+import { useLocation } from 'react-router'
+import { StudentManagement } from './StudentManagement.jsx'
+import { FacultyManagement } from './FacultyManagement.jsx'
+import { PageHeader } from '../../../components/common/PageHeader.jsx'
+import { Button } from '../../../components/common/Button.jsx'
 
 export function UserManagement() {
-  const { db, addUserCredential, updateUserCredential, deleteUserCredential } = useUniversity()
+  const location = useLocation()
+  const [activeTab, setActiveTab] = useState('students') // 'students' | 'faculty'
 
-  // Bind to centralized credentials list
-  const records = (db.user_credentials || []).map(c => ({
-    ...c,
-    authStatus: c.authStatus || 'Active'
-  }))
-
-  const handleSave = (record, mode) => {
-    const payload = {
-      id: record.id,
-      email: record.email,
-      role: String(record.role).toLowerCase(),
-      registration_no: record.registration_no,
-      authStatus: record.authStatus || 'Active'
+  useEffect(() => {
+    if (location.state?.autofillStudent) {
+      setActiveTab('students')
     }
-
-    if (mode === 'edit') {
-      updateUserCredential(record.id, payload)
-    } else {
-      addUserCredential(payload)
-    }
-  }
-
-  const handleDelete = (record) => {
-    deleteUserCredential(record.id)
-  }
+  }, [location.state])
 
   return (
-    <AdminManagementPage
-      columns={columns}
-      createButtonLabel="New user credential"
-      emptyRecord={{
-        email: '',
-        role: 'Student',
-        registration_no: '',
-        authStatus: 'Active',
-      }}
-      fields={fields}
-      filters={['student', 'faculty', 'admin', 'Active', 'Password reset due', 'Blocked']}
-      formPanelVariant="wide"
-      getRecordLabel={(record) => record.email}
-      records={records}
-      onSave={handleSave}
-      onDelete={handleDelete}
-      searchKeys={['id', 'email', 'role', 'registration_no', 'authStatus']}
-      title="User Management"
-    />
+    <>
+      <PageHeader
+        title="User Management"
+        description="Manage student and faculty records, department and section assignments, and credential status."
+      />
+
+      {/* Tabs */}
+      <div className="mt-5 flex flex-wrap gap-2 border-b border-border pb-4">
+        <Button
+          type="button"
+          onClick={() => setActiveTab('students')}
+          variant={activeTab === 'students' ? 'primary' : 'secondary'}
+          className="cursor-pointer px-5"
+        >
+          Students
+        </Button>
+        <Button
+          type="button"
+          onClick={() => setActiveTab('faculty')}
+          variant={activeTab === 'faculty' ? 'primary' : 'secondary'}
+          className="cursor-pointer px-5"
+        >
+          Faculty
+        </Button>
+      </div>
+
+      <div className="mt-6">
+        {activeTab === 'students' ? (
+          <StudentManagement hideHeader={true} />
+        ) : (
+          <FacultyManagement hideHeader={true} />
+        )}
+      </div>
+    </>
   )
 }

@@ -34,10 +34,18 @@ public class AuthController {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new MessageResponse("Email already registered."));
         }
 
+        String role = request.getRole().toLowerCase();
+        String defaultPassword = "student123";
+        if ("faculty".equalsIgnoreCase(role)) {
+            defaultPassword = "faculty123";
+        } else if ("admin".equalsIgnoreCase(role)) {
+            defaultPassword = "admin123";
+        }
+
         UserCredentials credentials = UserCredentials.builder()
                 .email(email)
-                .passwordHash(passwordEncoder.encode(request.getPassword()))
-                .role(request.getRole().toLowerCase())
+                .passwordHash(passwordEncoder.encode(defaultPassword))
+                .role(role)
                 .registrationNo(request.getRegistrationNo())
                 .build();
 
@@ -66,16 +74,24 @@ public class AuthController {
         Optional<UserCredentials> existing = credentialsRepository.findByEmailIgnoreCase(email);
         UserCredentials credentials;
         
+        String role = request.getRole().toLowerCase();
+        String defaultPassword = "student123";
+        if ("faculty".equalsIgnoreCase(role)) {
+            defaultPassword = "faculty123";
+        } else if ("admin".equalsIgnoreCase(role)) {
+            defaultPassword = "admin123";
+        }
+
         if (existing.isPresent()) {
             credentials = existing.get();
-            credentials.setPasswordHash(passwordEncoder.encode(request.getPassword()));
-            credentials.setRole(request.getRole().toLowerCase());
+            credentials.setPasswordHash(passwordEncoder.encode(defaultPassword));
+            credentials.setRole(role);
             credentials.setRegistrationNo(request.getRegistrationNo());
         } else {
             credentials = UserCredentials.builder()
                     .email(email)
-                    .passwordHash(passwordEncoder.encode(request.getPassword()))
-                    .role(request.getRole().toLowerCase())
+                    .passwordHash(passwordEncoder.encode(defaultPassword))
+                    .role(role)
                     .registrationNo(request.getRegistrationNo())
                     .build();
         }
@@ -83,11 +99,67 @@ public class AuthController {
         credentialsRepository.save(credentials);
 
         // Programmatically append to AuthDataSeeder if it is student or faculty
-        if ("student".equalsIgnoreCase(request.getRole()) || "faculty".equalsIgnoreCase(request.getRole())) {
-            appendToAuthSeeder(email, request.getPassword(), request.getRole().toLowerCase(), request.getRegistrationNo());
+        if ("student".equalsIgnoreCase(role) || "faculty".equalsIgnoreCase(role)) {
+            appendToAuthSeeder(email, defaultPassword, role, request.getRegistrationNo());
         }
 
         return ResponseEntity.ok(new MessageResponse("Credentials synced successfully."));
+    }
+
+    @DeleteMapping("/delete/{registrationNo}")
+    public ResponseEntity<?> deleteCredentials(@PathVariable String registrationNo) {
+        credentialsRepository.deleteByRegistrationNo(registrationNo);
+        removeFromAuthSeeder(registrationNo);
+        return ResponseEntity.ok(new MessageResponse("Credentials deleted successfully."));
+    }
+
+    @PutMapping("/update/{oldRegNo}")
+    public ResponseEntity<?> updateCredentials(@PathVariable String oldRegNo, @RequestBody UpdateCredentialsRequest request) {
+        Optional<UserCredentials> opt = credentialsRepository.findByRegistrationNo(oldRegNo);
+        if (opt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new MessageResponse("Credentials not found."));
+        }
+        UserCredentials creds = opt.get();
+
+        // Remove old seeder line
+        removeFromAuthSeeder(oldRegNo);
+
+        creds.setEmail(request.getEmail().trim().toLowerCase());
+        
+        String role = creds.getRole().toLowerCase();
+        String defaultPassword = "student123";
+        if ("faculty".equalsIgnoreCase(role)) {
+            defaultPassword = "faculty123";
+        } else if ("admin".equalsIgnoreCase(role)) {
+            defaultPassword = "admin123";
+        }
+
+        creds.setPasswordHash(passwordEncoder.encode(defaultPassword));
+        creds.setRegistrationNo(request.getRegistrationNo());
+        credentialsRepository.save(creds);
+
+        // Append new seeder line
+        if ("student".equalsIgnoreCase(creds.getRole()) || "faculty".equalsIgnoreCase(creds.getRole())) {
+            appendToAuthSeeder(creds.getEmail(), defaultPassword, creds.getRole(), creds.getRegistrationNo());
+        }
+
+        return ResponseEntity.ok(new MessageResponse("Credentials updated successfully."));
+    }
+
+
+    private void removeFromAuthSeeder(String registrationNo) {
+        try {
+            java.io.File seederFile = locateSeederFile("AuthDataSeeder.java");
+            if (seederFile == null || !seederFile.exists()) {
+                return;
+            }
+
+            java.util.List<String> lines = java.nio.file.Files.readAllLines(seederFile.toPath());
+            lines.removeIf(line -> line.contains("seedCredential(") && line.contains("\"" + registrationNo + "\""));
+            java.nio.file.Files.write(seederFile.toPath(), lines);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 
     private void appendToAuthSeeder(String email, String password, String role, String registrationNo) {
@@ -215,5 +287,14 @@ public class AuthController {
     @NoArgsConstructor
     public static class MessageResponse {
         private String message;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class UpdateCredentialsRequest {
+        private String email;
+        private String password;
+        private String registrationNo;
     }
 }

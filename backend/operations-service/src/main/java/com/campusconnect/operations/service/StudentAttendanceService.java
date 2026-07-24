@@ -145,10 +145,43 @@ public class StudentAttendanceService {
                     Optional<Section> sec = sectionRepository.findById(enrollment.getSectionId());
                     if (sec.isPresent() && sec.get().getCourseId() != null && sec.get().getCourseId().equals(course.getCourseId())) {
                         List<AttendanceLog> logs = attendanceLogRepository.findByStudentIdAndSectionId(student.getId(), sec.get().getId());
-                        long presentCount = logs.stream().filter(l -> "P".equalsIgnoreCase(l.getStatus())).count();
-                        course.setHeld(logs.size());
-                        course.setPresent((int) presentCount);
-                        course.setPercentage(logs.size() > 0 ? ((double) presentCount / logs.size()) * 100.0 : 0.0);
+                        if (!logs.isEmpty()) {
+                            long presentCount = logs.stream().filter(l -> "P".equalsIgnoreCase(l.getStatus())).count();
+                            course.setHeld(logs.size());
+                            course.setPresent((int) presentCount);
+                            course.setPercentage(((double) presentCount / logs.size()) * 100.0);
+                        }
+                    }
+                }
+            }
+        }
+        attendance.setUpdatedBy("system");
+        attendance.setLastUpdated(LocalDateTime.now());
+        studentAttendanceRepository.save(attendance);
+        publishUpdate(studentId);
+    }
+
+    public void recalculateAttendance(String studentId, String courseCode) {
+        Student student = studentRepository.findByRegNo(studentId).orElse(null);
+        if (student == null) return;
+
+        StudentAttendance attendance = getOrCreateAttendance(studentId);
+        List<CourseEnrollment> enrollments = enrollmentRepository.findByStudentId(student.getId());
+
+        for (CourseAttendance course : attendance.getCourses()) {
+            if (course.getCourseCode().equalsIgnoreCase(courseCode)) {
+                for (CourseEnrollment enrollment : enrollments) {
+                    if (enrollment.getSectionId() != null) {
+                        Optional<Section> sec = sectionRepository.findById(enrollment.getSectionId());
+                        if (sec.isPresent() && sec.get().getCourseId() != null && sec.get().getCourseId().equals(course.getCourseId())) {
+                            List<AttendanceLog> logs = attendanceLogRepository.findByStudentIdAndSectionId(student.getId(), sec.get().getId());
+                            if (!logs.isEmpty()) {
+                                long presentCount = logs.stream().filter(l -> "P".equalsIgnoreCase(l.getStatus())).count();
+                                course.setHeld(logs.size());
+                                course.setPresent((int) presentCount);
+                                course.setPercentage(((double) presentCount / logs.size()) * 100.0);
+                            }
+                        }
                     }
                 }
             }

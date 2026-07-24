@@ -18,3 +18,10 @@ services:
 # JWT secret configured exactly identical to auth-service for stateless validation
 jwt:
   secret: ${JWT_SECRET:9a4f2c8d3b7a1e5f8c6b4d2e0a8f7c9b5d3e1f0a2b4c6d8e0f2a4b6c8d0e2f4a}
+
+groq:
+  api:
+    key: ${GROQ_API_KEY:}
+
+
+

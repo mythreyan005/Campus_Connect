@@ -15,7 +15,7 @@ export function FacultyClasses() {
   )
 
   const assignedSections = (db.sectionRecords || []).filter(
-    (section) => section.faculty_id === facultyRecord?.id
+    (section) => Number(section.faculty_id) === Number(facultyRecord?.id)
   )
 
   const coursesGrouped = {}
@@ -83,7 +83,7 @@ export function FacultyClasses() {
               <Button 
                 className="w-full" 
                 variant="secondary"
-                onClick={() => alert('Section details view is currently API-only. Please manage course assets using the Study Materials tab.')}
+                onClick={() => navigate(`/faculty/courses/${cls.code}/materials`)}
               >
                 View Details
               </Button>

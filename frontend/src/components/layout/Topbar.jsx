@@ -11,6 +11,27 @@ import { Button } from '../common/Button.jsx'
 import { AvatarImage } from '../images/AvatarImage.jsx'
 import { useUniversity } from '../../contexts/UniversityContext.jsx'
 
+function parseDescription(description) {
+  if (!description) return {}
+  const regNoMatch = description.match(/Student .*?\((.*?)\) requested/)
+  const deptMatch = description.match(/Department:\s*(.*)/)
+  const semMatch = description.match(/Semester:\s*(.*?), Section:/)
+  const secMatch = description.match(/Section:\s*(.*)/)
+  const emailMatch = description.match(/University Email:\s*(.*)/)
+  const phoneMatch = description.match(/Contact Phone:\s*(.*)/)
+  const addressMatch = description.match(/Local Address:\s*([\s\S]*)/)
+
+  return {
+    regNo: regNoMatch ? regNoMatch[1].trim() : '',
+    department: deptMatch ? deptMatch[1].trim() : '',
+    semester: semMatch ? semMatch[1].trim() : '',
+    section: secMatch ? secMatch[1].trim() : '',
+    email: emailMatch ? emailMatch[1].trim() : '',
+    phone: phoneMatch ? phoneMatch[1].trim() : '',
+    address: addressMatch ? addressMatch[1].trim() : '',
+  }
+}
+
 function formatTime(iso) {
   if (!iso) return ''
   const d = new Date(iso)
@@ -233,13 +254,14 @@ export function Topbar() {
   }
 
   // Navigate to role-prefixed messages path
-  const messagesPath = `/${role}/messages`
+  const messagesPath = role === 'admin' ? '/admin/reports' : `/${role}/messages`
   const notificationsPath = `/${role}/notifications`
 
   const recentNotifs = notifications.slice(0, 5)
 
   return (
-    <header className="sticky top-0 z-20 flex h-20 items-center justify-between border-b border-border bg-[#f5f1e8] px-8 py-4 backdrop-blur">
+    <>
+      <header className="sticky top-0 z-20 flex h-20 items-center justify-between border-b border-border bg-[#f5f1e8] px-8 py-4 backdrop-blur">
       <div className="flex w-full items-center justify-between gap-4">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-text-muted">
@@ -249,108 +271,6 @@ export function Topbar() {
         </div>
 
         <div className="flex items-center gap-3">
-          {/* Messages icon */}
-          <button
-            type="button"
-            onClick={() => navigate(messagesPath)}
-            className="relative rounded-lg border border-border bg-white p-3 text-brand transition hover:bg-surface-muted"
-            aria-label="Messages"
-          >
-            <MessageSquare className="h-4 w-4" />
-            <Badge count={chatUnread} />
-          </button>
-
-          {/* Notification bell + dropdown */}
-          {role !== 'student' && (
-            <div className="relative" ref={dropRef}>
-              <button
-                type="button"
-                id="notification-bell"
-                onClick={toggleNotif}
-                className="relative rounded-lg border border-border bg-white p-3 text-brand transition hover:bg-surface-muted"
-                aria-label="Notifications"
-                aria-expanded={notifOpen}
-              >
-                <Bell className="h-4 w-4" />
-                <Badge count={unreadCount} />
-              </button>
-
-              {/* Dropdown */}
-              {notifOpen && (
-                <div className="absolute right-0 top-full z-50 mt-2 w-[360px] overflow-hidden rounded-xl border border-border bg-white shadow-2xl">
-                  {/* Header */}
-                  <div className="flex items-center justify-between border-b border-border px-4 py-3">
-                    <p className="font-semibold text-brand">Notifications</p>
-                    {unreadCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => { markAllRead(); setNotifOpen(false) }}
-                        className="flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
-                      >
-                        <CheckCheck className="h-3 w-3" />
-                        Mark all read
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Items */}
-                  <ul className="max-h-[320px] overflow-y-auto divide-y divide-border">
-                    {recentNotifs.length === 0 && (
-                      <li className="px-4 py-6 text-center text-sm text-text-muted">
-                        No notifications yet.
-                      </li>
-                    )}
-                    {recentNotifs.map((n) => (
-                      <li key={n.id}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setNotifOpen(false)
-                            if (n.type === 'chat') {
-                              navigate(messagesPath, { state: { selectEmail: n.senderEmail } })
-                            } else {
-                              navigate(notificationsPath)
-                            }
-                          }}
-                          className={cn(
-                            'flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-brand-light',
-                            n.unread && 'bg-[#fdfaf4]',
-                          )}
-                        >
-                          <span
-                            className={cn(
-                              'mt-0.5 h-2 w-2 shrink-0 rounded-full',
-                              n.unread ? 'bg-accent' : 'bg-transparent',
-                            )}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <p className={cn('truncate text-sm font-semibold', n.unread ? 'text-text-heading' : 'text-text-muted')}>
-                              {n.title}
-                            </p>
-                            <p className="mt-0.5 line-clamp-2 text-xs text-text-muted">
-                              {n.description}
-                            </p>
-                            <p className="mt-1 text-[10px] text-text-muted">{formatTime(n.timestamp)}</p>
-                          </div>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-
-                  {/* Footer */}
-                  <div className="border-t border-border px-4 py-2.5 text-center">
-                    <button
-                      type="button"
-                      onClick={() => { setNotifOpen(false); navigate(notificationsPath) }}
-                      className="text-xs font-semibold text-brand hover:underline"
-                    >
-                      View all notifications
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
 
           <div className="relative flex items-center" ref={profileRef}>
             <button
@@ -432,7 +352,7 @@ export function Topbar() {
                     </button>
                   )}
 
-                  {role !== 'student' && (
+                  {role === 'admin' && (
                     <button
                       type="button"
                       onClick={() => {
@@ -472,34 +392,35 @@ export function Topbar() {
         accept="image/jpeg,image/jpg,image/png,image/webp"
         className="hidden"
       />
+    </header>
 
-      {showPreviewModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-border bg-white shadow-2xl">
-            <div className="border-b border-border px-6 py-4">
-              <h3 className="font-serif text-lg font-bold text-brand">Preview Profile Photo</h3>
+    {showPreviewModal && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+        <div className="w-full max-w-md overflow-hidden rounded-2xl border border-border bg-white shadow-2xl">
+          <div className="border-b border-border px-6 py-4">
+            <h3 className="font-serif text-lg font-bold text-brand">Preview Profile Photo</h3>
+          </div>
+          <div className="flex flex-col items-center p-6">
+            <div className="relative size-40 overflow-hidden rounded-full border-4 border-accent/20 bg-surface-muted shadow-inner">
+              <img src={previewPhoto} alt="Preview" className="size-full object-cover" />
             </div>
-            <div className="flex flex-col items-center p-6">
-              <div className="relative size-40 overflow-hidden rounded-full border-4 border-accent/20 bg-surface-muted shadow-inner">
-                <img src={previewPhoto} alt="Preview" className="size-full object-cover" />
-              </div>
-              <p className="mt-4 text-xs text-text-muted">This is how your avatar will look across the platform.</p>
-            </div>
-            <div className="flex items-center justify-end gap-3 border-t border-border bg-[#faf8f5] px-6 py-4">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={handleCancelPhoto}
-              >
-                Cancel
-              </Button>
-              <Button type="button" variant="primary" onClick={handleSavePhoto}>
-                Save Photo
-              </Button>
-            </div>
+            <p className="mt-4 text-xs text-text-muted">This is how your avatar will look across the platform.</p>
+          </div>
+          <div className="flex items-center justify-end gap-3 border-t border-border bg-[#faf8f5] px-6 py-4">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleCancelPhoto}
+            >
+              Cancel
+            </Button>
+            <Button type="button" variant="primary" onClick={handleSavePhoto}>
+              Save Photo
+            </Button>
           </div>
         </div>
-      )}
-    </header>
+      </div>
+    )}
+  </>
   )
 }

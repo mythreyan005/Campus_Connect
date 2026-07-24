@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Button } from '../../../components/common/Button.jsx'
 import { Card } from '../../../components/common/Card.jsx'
@@ -5,11 +6,13 @@ import { PageHeader } from '../../../components/common/PageHeader.jsx'
 import { authFieldClassName } from '../../auth/components/AuthPageLayout.jsx'
 import { useAuth } from '../../../hooks/useAuth.js'
 import { useUniversity } from '../../../contexts/UniversityContext.jsx'
+import { validateProfileFields } from '../../../lib/validation.js'
 
 export function StudentUpdateProfile() {
   const { user, updateProfile: updateAuthProfile } = useAuth()
   const { db, updateProfile: updateCentralProfile } = useUniversity()
   const navigate = useNavigate()
+  const [error, setError] = useState('')
 
   // Find dynamic student record
   const student = db.students.find(
@@ -30,6 +33,7 @@ export function StudentUpdateProfile() {
 
   function handleSubmit(event) {
     event.preventDefault()
+    setError('')
     const formData = new FormData(event.currentTarget)
 
     const name = String(formData.get('name') || '').trim()
@@ -38,6 +42,20 @@ export function StudentUpdateProfile() {
     const program = String(formData.get('program') || '').trim()
     const phone = String(formData.get('phone') || '').trim()
     const address = String(formData.get('address') || '').trim()
+
+    const validationMessage = validateProfileFields({
+      name,
+      email,
+      phone,
+      code: registerNumber,
+      codeLabel: 'Register number',
+      department: program,
+      address,
+    })
+    if (validationMessage) {
+      setError(validationMessage)
+      return
+    }
 
     // 1. Update Auth context session
     updateAuthProfile({
@@ -78,6 +96,11 @@ export function StudentUpdateProfile() {
 
       <Card className="max-w-3xl bg-surface">
         <form className="space-y-6" onSubmit={handleSubmit}>
+          {error ? (
+            <div className="rounded-md border border-error/45 bg-error/10 px-4 py-3 text-sm font-semibold text-[#8B3A2A]" role="alert">
+              {error}
+            </div>
+          ) : null}
           <fieldset className="space-y-4">
             <legend className="text-xs font-bold uppercase tracking-[0.16em] text-text-muted">Personal details</legend>
 

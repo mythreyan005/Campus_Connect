@@ -2,6 +2,16 @@ import { useState } from 'react'
 import { Button } from '../../../components/common/Button.jsx'
 import { Card } from '../../../components/common/Card.jsx'
 import { PageHeader } from '../../../components/common/PageHeader.jsx'
+import {
+  FILE_LIMITS,
+  FILE_TYPES,
+  isValidAcademicCode,
+  isValidEmail,
+  isValidName,
+  isValidUsername,
+  passwordMessage,
+  validateFile,
+} from '../../../lib/validation.js'
 
 const fieldClassName =
   'mt-2 h-12 w-full rounded-md border border-border bg-white px-4 text-sm text-text outline-none transition focus:border-accent'
@@ -23,9 +33,62 @@ function FormField({ children, label }) {
 
 export function CreateUserRecord() {
   const [status, setStatus] = useState('')
+  const [error, setError] = useState('')
 
   function handleSubmit(event) {
     event.preventDefault()
+    setStatus('')
+    setError('')
+    const formData = new FormData(event.currentTarget)
+    const fullName = String(formData.get('fullName') || '').trim()
+    const email = String(formData.get('email') || '').trim()
+    const username = String(formData.get('username') || '').trim()
+    const userId = String(formData.get('userId') || '').trim()
+    const password = String(formData.get('password') || '')
+    const reportingAuthority = String(formData.get('reportingAuthority') || '').trim()
+    const identityDocument = formData.get('identityDocument')
+
+    if (!isValidAcademicCode(userId)) {
+      setError('User ID must contain letters with optional numbers or hyphens.')
+      return
+    }
+
+    if (!isValidName(fullName)) {
+      setError('Full name must contain letters and spaces only.')
+      return
+    }
+
+    if (!isValidEmail(email)) {
+      setError('Please enter a valid email address.')
+      return
+    }
+
+    if (!isValidUsername(username)) {
+      setError('Username must be 3-30 characters, start with a letter or number, and use only letters, numbers, dots, underscores, or hyphens.')
+      return
+    }
+
+    const passwordError = passwordMessage(password)
+    if (passwordError) {
+      setError(passwordError)
+      return
+    }
+
+    if (reportingAuthority && !isValidName(reportingAuthority)) {
+      setError('Reporting authority must contain letters and spaces only.')
+      return
+    }
+
+    const fileError = validateFile(identityDocument?.size ? identityDocument : null, {
+      label: 'Identity document',
+      extensions: FILE_TYPES.identityDocument,
+      maxSizeBytes: FILE_LIMITS.identityDocument,
+    })
+    if (fileError) {
+      setError(fileError)
+      return
+    }
+
     setStatus('User record saved in demo mode.')
   }
 
@@ -34,6 +97,12 @@ export function CreateUserRecord() {
       <PageHeader
         title="Create User Record"
       />
+
+      {error ? (
+        <div className="mb-6 rounded-md border border-error/45 bg-error/10 px-4 py-3 text-sm font-semibold text-[#8B3A2A]">
+          {error}
+        </div>
+      ) : null}
 
       {status ? (
         <div className="mb-6 rounded-md border border-[#486B5B]/35 bg-[#486B5B]/10 px-4 py-3 text-sm font-semibold text-[#2f5546]">
@@ -68,7 +137,6 @@ export function CreateUserRecord() {
                 <FormField label="Credential status">
                   <select className={fieldClassName} defaultValue="Active" name="authStatus">
                     <option>Active</option>
-                    <option>Password reset due</option>
                     <option>Blocked</option>
                   </select>
                 </FormField>
@@ -139,6 +207,12 @@ export function CreateUserRecord() {
                     <div>
                       <p className="font-semibold text-brand">Drop file here or choose document</p>
                       <p className="mt-1 text-xs">PDF, JPG, or PNG for demo record attachment</p>
+                      <input
+                        accept=".pdf,.jpg,.jpeg,.png"
+                        className="mt-4 w-full text-xs file:mr-3 file:rounded-md file:border-0 file:bg-brand file:px-3 file:py-2 file:text-xs file:font-bold file:text-white"
+                        name="identityDocument"
+                        type="file"
+                      />
                     </div>
                   </div>
                 </FormField>

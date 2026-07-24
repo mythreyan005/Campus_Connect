@@ -1,7 +1,7 @@
 import { useUniversity } from '../../../contexts/UniversityContext.jsx'
 import { AdminManagementPage } from '../components/AdminManagementPage.jsx'
 
-export function StudentManagement() {
+export function StudentManagement({ hideHeader = false }) {
   const { db, addStudent, deleteStudent, updateStudentDetail } = useUniversity()
 
   const deptCodes = (db.departmentRecords || []).map(d => d.code)
@@ -36,7 +36,7 @@ export function StudentManagement() {
       options: uniqueSections
     },
     { name: 'username', label: 'Login username', required: true },
-    { name: 'authStatus', label: 'Credential status', required: true, type: 'select', options: ['Active', 'Password reset due', 'Blocked'] },
+    { name: 'authStatus', label: 'Credential status', required: true, type: 'select', options: ['Active', 'Blocked'] },
   ]
 
   const columns = [
@@ -129,7 +129,7 @@ export function StudentManagement() {
         authStatus: 'Active',
       }}
       fields={fields}
-      filters={['Active', 'Password reset due', 'Blocked', ...deptCodes]}
+      filters={['Active', 'Blocked', ...deptCodes]}
       formPanelVariant="wide"
       getRecordLabel={(record) => record.name}
       records={records}
@@ -137,6 +137,7 @@ export function StudentManagement() {
       onDelete={handleDelete}
       searchKeys={['reg_no', 'name', 'email', 'department_code', 'username']}
       title="Student Management"
+      hideHeader={hideHeader}
     />
   )
 }

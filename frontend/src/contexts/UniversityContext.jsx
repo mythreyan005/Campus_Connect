@@ -136,6 +136,8 @@ function normalizeSnapshot(snapshot = emptySnapshot) {
     created_by_faculty_id: item.createdByFacultyId,
     created_at: item.createdAt,
     updated_at: item.updatedAt,
+    question_file_name: item.questionFileName,
+    question_content: item.questionContent,
   }))
 
   const submissions = (snapshot.assignmentSubmissions || []).map((item) => ({
@@ -293,6 +295,7 @@ function normalizeSnapshot(snapshot = emptySnapshot) {
     const section = sections.find((item) => item.id === assignment.section_id)
     const course = courses.find((item) => item.id === section?.course_id)
     const owner = faculty.find((item) => item.id === assignment.created_by_faculty_id)
+    const semester = section ? semesters.find((item) => item.id === section.semester_id) : null
     return {
       id: String(assignment.id),
       title: assignment.title,
@@ -300,6 +303,10 @@ function normalizeSnapshot(snapshot = emptySnapshot) {
       dueDate: assignment.due_date,
       section: section?.section_name || '',
       createdBy: owner?.email || '',
+      questionFileName: assignment.question_file_name,
+      questionContent: assignment.question_content,
+      semesterTerm: semester?.term || '',
+      semesterYear: semester?.academic_year || '',
     }
   })
 
@@ -459,14 +466,66 @@ export function UniversityProvider({ children }) {
     roster,
   }).catch((err) => setError(err.message)), [mutateAndRefresh])
 
-  const createAssignment = useCallback(async ({ title, courseCode, dueDate, section }) => {
+  const createAssignment = useCallback(async ({ title, courseCode, dueDate, section, questionFileName, questionContent }) => {
     try {
       return await mutateAndRefresh('/faculty/assignments', {
         title,
         courseCode,
         dueDate,
         section,
+        questionFileName,
+        questionContent,
       })
+    } catch (err) {
+      setError(err.message)
+      throw err
+    }
+  }, [mutateAndRefresh])
+
+  const uploadAssignmentQuestions = useCallback(async (assignmentId, { questionFileName, questionContent }) => {
+    try {
+      return await mutateAndRefresh(`/faculty/assignments/${assignmentId}/questions`, {
+        questionFileName,
+        questionContent,
+      })
+    } catch (err) {
+      setError(err.message)
+      throw err
+    }
+  }, [mutateAndRefresh])
+
+  const deleteAssignmentQuestions = useCallback(async (assignmentId) => {
+    try {
+      return await mutateAndRefresh(`/faculty/assignments/${assignmentId}/questions`, undefined, {
+        method: 'DELETE'
+      })
+    } catch (err) {
+      setError(err.message)
+      throw err
+    }
+  }, [mutateAndRefresh])
+
+  const deleteAssignment = useCallback(async (assignmentId) => {
+    try {
+      return await mutateAndRefresh(`/faculty/assignments/${assignmentId}`, undefined, {
+        method: 'DELETE'
+      })
+    } catch (err) {
+      setError(err.message)
+      throw err
+    }
+  }, [mutateAndRefresh])
+
+  const updateAssignment = useCallback(async (assignmentId, { title, courseCode, dueDate, section, questionFileName, questionContent }) => {
+    try {
+      return await mutateAndRefresh(`/faculty/assignments/${assignmentId}`, {
+        title,
+        courseCode,
+        dueDate,
+        section,
+        questionFileName,
+        questionContent,
+      }, { method: 'PUT' })
     } catch (err) {
       setError(err.message)
       throw err
@@ -501,6 +560,17 @@ export function UniversityProvider({ children }) {
     }
   }, [mutateAndRefresh])
 
+  const evaluateSubmission = useCallback(async (submissionId) => {
+    try {
+      return await request(`/faculty/assignments/submissions/${submissionId}/evaluate`, {
+        method: 'POST'
+      })
+    } catch (err) {
+      setError(err.message)
+      throw err
+    }
+  }, [request])
+
   const updateProfile = useCallback((lookupKey, profileUpdates) => mutateAndRefresh('/student/profile', {
     phone: profileUpdates.phone,
     address: profileUpdates.address,
@@ -510,7 +580,7 @@ export function UniversityProvider({ children }) {
   const addStudent = useCallback((studentData) => mutateAndRefresh('/admin/students', {
     name: studentData.name,
     email: studentData.email,
-    password: studentData.password || 'StudentPass123',
+    password: studentData.password || 'student123',
     phone: studentData.phone,
     address: studentData.address,
     department: studentData.department,
@@ -617,6 +687,40 @@ export function UniversityProvider({ children }) {
     setError('This screen is API-only now. Add a Spring endpoint before editing this master-data record.')
   }, [])
 
+  const updateStudentDetail = useCallback((id, studentData) => mutateAndRefresh(`/admin/students/${id}`, {
+    reg_no: studentData.reg_no,
+    name: studentData.name,
+    email: studentData.email,
+    phone: studentData.phone,
+    address: studentData.address,
+    department_id: Number(studentData.department_id),
+    semester_id: Number(studentData.semester_id),
+    section_id: Number(studentData.section_id),
+  }, { method: 'PUT' }).catch((err) => setError(err.message)), [mutateAndRefresh])
+
+  const updateFacultyMember = useCallback((id, facultyData) => mutateAndRefresh(`/admin/faculty/${id}`, {
+    employeeId: facultyData.employee_id,
+    name: facultyData.name,
+    email: facultyData.email,
+    phone: facultyData.phone,
+    designation: facultyData.designation,
+    departmentId: Number(facultyData.department_id),
+  }, { method: 'PUT' }).catch((err) => setError(err.message)), [mutateAndRefresh])
+
+
+  const enrollStudentInCourse = useCallback((studentId, courseId) => mutateAndRefresh(`/admin/students/${studentId}/enroll`, {
+    courseId: Number(courseId),
+  }).catch((err) => setError(err.message)), [mutateAndRefresh])
+
+  const unenrollStudentFromCourse = useCallback((studentId, courseId) => mutateAndRefresh(`/admin/students/${studentId}/unenroll`, {
+    courseId: Number(courseId),
+  }).catch((err) => setError(err.message)), [mutateAndRefresh])
+
+  const assignFacultyCourses = useCallback((facultyId, courseIds) => mutateAndRefresh(`/admin/faculty/${facultyId}/courses`, courseIds, {
+    method: 'PUT',
+  }).catch((err) => setError(err.message)), [mutateAndRefresh])
+
+
   const updateAttendance = useCallback(async (studentRegNo, courseCode, present, held) => {
     try {
       const response = await fetch(`${OPERATIONS_API}/student/attendance/${studentRegNo}`, {
@@ -681,7 +785,7 @@ export function UniversityProvider({ children }) {
     updateTimetableSlot: apiOnlyUnavailable,
     deleteTimetableSlot: apiOnlyUnavailable,
     addFacultyMember,
-    updateFacultyMember: apiOnlyUnavailable,
+    updateFacultyMember,
     deleteFacultyMember,
     addUserCredential: apiOnlyUnavailable,
     updateUserCredential: apiOnlyUnavailable,
@@ -689,17 +793,23 @@ export function UniversityProvider({ children }) {
     addEnrollment: apiOnlyUnavailable,
     updateEnrollment: apiOnlyUnavailable,
     deleteEnrollment: apiOnlyUnavailable,
-    updateStudentDetail: apiOnlyUnavailable,
+    updateStudentDetail,
+    enrollStudentInCourse,
+    unenrollStudentFromCourse,
+    assignFacultyCourses,
     addAssignmentDetail: apiOnlyUnavailable,
-    updateAssignmentDetail: apiOnlyUnavailable,
-    deleteAssignment: apiOnlyUnavailable,
+    updateAssignment,
+    deleteAssignment,
     addSubmissionDetail: apiOnlyUnavailable,
     updateSubmissionDetail: apiOnlyUnavailable,
     deleteSubmission,
     uploadExamMaterial,
     deleteExamMaterial,
     submitReport,
-    updateReport
+    updateReport,
+    uploadAssignmentQuestions,
+    deleteAssignmentQuestions,
+    evaluateSubmission
   }), [
     db,
     loading,
@@ -725,7 +835,17 @@ export function UniversityProvider({ children }) {
     updateCourse,
     deleteCourse,
     submitReport,
-    updateReport
+    updateReport,
+    updateStudentDetail,
+    updateFacultyMember,
+    enrollStudentInCourse,
+    unenrollStudentFromCourse,
+    assignFacultyCourses,
+    uploadAssignmentQuestions,
+    deleteAssignmentQuestions,
+    deleteAssignment,
+    updateAssignment,
+    evaluateSubmission
   ])
 
   return (

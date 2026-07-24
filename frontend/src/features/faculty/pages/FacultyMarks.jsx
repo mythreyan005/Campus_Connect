@@ -4,19 +4,54 @@ import { Card } from '../../../components/common/Card.jsx'
 import { PageHeader } from '../../../components/common/PageHeader.jsx'
 import { Button } from '../../../components/common/Button.jsx'
 import { useUniversity } from '../../../contexts/UniversityContext.jsx'
+import { useAuth } from '../../../hooks/useAuth.js'
 import { Upload, HelpCircle } from 'lucide-react'
+import { FILE_LIMITS, FILE_TYPES, isValidAcademicCode, validateFile, validateNumber } from '../../../lib/validation.js'
 
 export function FacultyMarks() {
   const { db, updateMarks } = useUniversity()
+  const { user } = useAuth()
   
   const [marksMode, setMarksMode] = useState('daily') // 'daily' or 'bulk'
   const [assessmentType, setAssessmentType] = useState('cia1') // 'cia1', 'cia2', 'assignment', 'endTerm'
   
+  const facultyRecord = (db.facultyRecords || []).find(
+    (f) => f.email?.toLowerCase() === user?.email?.toLowerCase()
+  )
+
+  const assignedSections = (db.sectionRecords || []).filter(
+    (section) => Number(section.faculty_id) === Number(facultyRecord?.id)
+  )
+
+  const sessions = assignedSections.map(sec => {
+    const course = (db.courseCatalog || []).find(c => c.id === sec.course_id);
+    const semester = (db.semesterRecords || []).find(item => item.id === sec.semester_id);
+    const fullSectionName = `${semester?.term || ''}-${sec.section_name}`.replace(/^-|-$/g, '');
+    return {
+      sectionId: sec.id,
+      courseCode: course?.course_code || '',
+      courseTitle: course?.title || '',
+      label: `${fullSectionName} (${course?.title || ''})`
+    };
+  }).filter(s => s.courseCode);
+
   // Daily roster state
-  const [classSection, setClassSection] = useState('VI-A')
+  const [selectedSectionId, setSelectedSectionId] = useState('')
   const [roster, setRoster] = useState([])
   const [marksState, setMarksState] = useState({}) // key: regNo, value: marks
+  const [editingRows, setEditingRows] = useState({}) // key: regNo, value: boolean
+
+  const toggleEditRow = (regNo) => {
+    setEditingRows(prev => ({ ...prev, [regNo]: !prev[regNo] }));
+  };
   
+  // Initialize selectedSectionId
+  useEffect(() => {
+    if (!selectedSectionId && sessions.length > 0) {
+      setSelectedSectionId(sessions[0].sectionId);
+    }
+  }, [sessions, selectedSectionId])
+
   // Bulk upload state
   const [uploadedMarks, setUploadedMarks] = useState(() => {
     const stored = localStorage.getItem('faculty_bulk_marks');
@@ -26,35 +61,45 @@ export function FacultyMarks() {
   const [toast, setToast] = useState(null)
 
   const getMaxMarks = (type) => {
-    if (type === 'cia1' || type === 'cia2') return 15;
-    if (type === 'assignment') return 20;
-    if (type === 'endTerm') return 50;
-    return 50;
+    return 100;
   }
 
   // Map class selection to course code
   const getCourseCode = () => {
-    return classSection === 'VI-A' ? 'AI-501' : 'ASW-502';
+    const session = sessions.find(s => String(s.sectionId) === String(selectedSectionId));
+    return session ? session.courseCode : '';
+  }
+
+  const getEnrollmentMark = (enrollment, type) => {
+    if (type === 'endTerm') return enrollment.end_term;
+    return enrollment[type];
   }
 
   const loadRoster = (showToastMsg = true) => {
+    if (!selectedSectionId) return;
     const courseCode = getCourseCode();
-    const selectedSection = classSection.split('-')[1] || 'A';
-    // 1. Get all enrollments for this course
-    const enrollments = db.courses.filter(c => c.courseCode === courseCode);
     
-    // 2. Fetch corresponding student profiles
-    const studentRoster = enrollments.map(e => {
-      const student = db.students.find(s => s.regNo === e.studentRegNo) || { name: 'Unknown Student' };
+    // 1. Get all enrollments for this section
+    const sectionEnrollments = (db.enrollmentRecords || []).filter(
+      e => String(e.section_id) === String(selectedSectionId)
+    );
+    
+    // 2. Fetch corresponding student profiles and existing marks
+    const studentRoster = sectionEnrollments.map(e => {
+      const rawStudent = (db.studentRecords || []).find(s => s.id === e.student_id);
+      const student = (db.students || []).find(s => s.regNo === rawStudent?.reg_no);
+      if (!rawStudent || !student) return null;
+      const currentMarkVal = getEnrollmentMark(e, assessmentType);
       return {
-        regNo: e.studentRegNo,
+        regNo: rawStudent.reg_no || '',
         name: student.name,
         section: student.section,
-        currentMarks: e[assessmentType] !== undefined ? e[assessmentType] : ''
+        currentMarks: currentMarkVal !== undefined && currentMarkVal !== null ? currentMarkVal : ''
       };
-    }).filter(student => student.section === selectedSection);
+    }).filter(s => s !== null);
 
     setRoster(studentRoster);
+    setEditingRows({});
 
     // 3. Prepopulate local marks state
     const initialMarks = {};
@@ -63,28 +108,21 @@ export function FacultyMarks() {
     });
     setMarksState(initialMarks);
 
-    if (showToastMsg) {
+    if (showToastMsg && courseCode) {
       showToast(`Loaded roster for ${courseCode} (${studentRoster.length} students)`, 'success');
     }
   }
 
   // Load roster initially and when selection changes
   useEffect(() => {
-    if (marksMode === 'daily') {
+    if (marksMode === 'daily' && selectedSectionId) {
       loadRoster(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [classSection, marksMode, assessmentType]);
+  }, [selectedSectionId, marksMode, assessmentType]);
 
   const handleMarkChange = (regNo, val) => {
-    let numeric = parseInt(val, 10);
-    if (isNaN(numeric)) {
-      setMarksState(prev => ({ ...prev, [regNo]: '' }));
-      return;
-    }
-    const max = getMaxMarks(assessmentType);
-    numeric = Math.max(0, Math.min(max, numeric));
-    setMarksState(prev => ({ ...prev, [regNo]: numeric }));
+    setMarksState(prev => ({ ...prev, [regNo]: val }));
   }
 
   const showToast = (message, type) => {
@@ -94,6 +132,18 @@ export function FacultyMarks() {
 
   const handlePublish = () => {
     const courseCode = getCourseCode();
+    if (!courseCode) {
+      showToast('Please select a valid class before publishing marks.', 'error');
+      return;
+    }
+    for (const s of roster) {
+      const marksVal = marksState[s.regNo];
+      const message = validateNumber(marksVal, `${s.regNo} marks`, { min: 0, max: getMaxMarks(assessmentType) });
+      if (message) {
+        showToast(message, 'error');
+        return;
+      }
+    }
     
     // Save all marks to central database
     roster.forEach(s => {
@@ -108,6 +158,17 @@ export function FacultyMarks() {
   const handleExcelUpload = (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    const fileError = validateFile(file, {
+      label: 'Marks spreadsheet',
+      required: true,
+      extensions: FILE_TYPES.spreadsheet,
+      maxSizeBytes: FILE_LIMITS.spreadsheet,
+    });
+    if (fileError) {
+      showToast(fileError, 'error');
+      e.target.value = '';
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = (evt) => {
@@ -131,25 +192,37 @@ export function FacultyMarks() {
           const cia1Key = Object.keys(row).find(k => k.toLowerCase().replace(/[^a-z0-9]/g, '') === 'cia1' || k.toLowerCase().includes('cia1') || k.toLowerCase().includes('cia 1')) || 'CIA 1';
           const cia2Key = Object.keys(row).find(k => k.toLowerCase().replace(/[^a-z0-9]/g, '') === 'cia2' || k.toLowerCase().includes('cia2') || k.toLowerCase().includes('cia 2')) || 'CIA 2';
           const assignKey = Object.keys(row).find(k => k.toLowerCase().replace(/[^a-z0-9]/g, '') === 'assignmentmark' || k.toLowerCase().includes('assign') || k.toLowerCase().includes('assignment')) || 'Assignment Mark';
-          const totalKey = Object.keys(row).find(k => k.toLowerCase().replace(/[^a-z0-9]/g, '') === 'internaltotal' || k.toLowerCase().includes('total') || k.toLowerCase().includes('internal')) || 'Internal Total';
+          const endTermKey = Object.keys(row).find(k => k.toLowerCase().replace(/[^a-z0-9]/g, '').includes('endsemester') || k.toLowerCase().includes('end term') || k.toLowerCase().includes('end semester') || k.toLowerCase().includes('exam')) || 'End Semester';
 
-          const cia1 = Math.min(15, Math.max(0, parseInt(row[cia1Key], 10) || 0));
-          const cia2 = Math.min(15, Math.max(0, parseInt(row[cia2Key], 10) || 0));
-          const assign = Math.min(20, Math.max(0, parseInt(row[assignKey], 10) || 0));
+          const cia1 = Number(row[cia1Key]);
+          const cia2 = Number(row[cia2Key]);
+          const assign = Number(row[assignKey]);
+          const endTerm = Number(row[endTermKey]);
+          const regNo = String(row[regKey] || '').trim();
+          const name = String(row[nameKey] || '').trim();
+          const subject = String(row[subKey] || '').trim();
+
+          if (!name) throw new Error(`Row ${index + 2}: Student name is required.`);
+          if (!isValidAcademicCode(regNo)) throw new Error(`Row ${index + 2}: Register number is invalid.`);
+          if (!subject) throw new Error(`Row ${index + 2}: Subject is required.`);
+          for (const [label, value] of [['CIA 1', cia1], ['CIA 2', cia2], ['Assignment', assign], ['End Semester', endTerm]]) {
+            if (!Number.isFinite(value) || value < 0 || value > 100) {
+              throw new Error(`Row ${index + 2}: ${label} must be numeric and between 0 and 100.`);
+            }
+          }
           
-          // Auto sum if total not supplied
-          const defaultSum = cia1 + cia2 + assign;
-          const parsedTotal = parseInt(row[totalKey], 10);
-          const total = isNaN(parsedTotal) ? defaultSum : Math.min(50, Math.max(0, parsedTotal));
+          // Weighted total: cia1 * 0.20 + cia2 * 0.20 + endTerm * 0.60
+          const total = Math.round(cia1 * 0.20 + cia2 * 0.20 + endTerm * 0.60);
 
           return {
             id: `mrk-${index}-${Date.now()}`,
-            name: String(row[nameKey] || '').trim(),
-            regNo: String(row[regKey] || '').trim(),
-            subject: String(row[subKey] || '').trim(),
+            name,
+            regNo,
+            subject,
             cia1,
             cia2,
             assign,
+            endTerm,
             total
           };
         });
@@ -159,28 +232,33 @@ export function FacultyMarks() {
         showToast(`Parsed ${normalized.length} student marks records successfully!`, 'success');
       } catch (err) {
         console.error(err);
-        showToast('Failed to parse spreadsheet file. Please check format.', 'error');
+        showToast(err.message || 'Failed to parse spreadsheet file. Please check format.', 'error');
       }
     };
     reader.readAsArrayBuffer(file);
   };
 
   const handleInlineFieldChange = (index, field, val) => {
-    let numeric = parseInt(val, 10);
-    if (isNaN(numeric)) numeric = 0;
+    const numeric = Number(val);
 
     const updated = [...uploadedMarks];
     if (field === 'cia1') {
-      updated[index].cia1 = Math.min(15, Math.max(0, numeric));
-      updated[index].total = Math.min(50, updated[index].cia1 + updated[index].cia2 + updated[index].assign);
+      updated[index].cia1 = val === '' || !Number.isFinite(numeric) ? val : numeric;
     } else if (field === 'cia2') {
-      updated[index].cia2 = Math.min(15, Math.max(0, numeric));
-      updated[index].total = Math.min(50, updated[index].cia1 + updated[index].cia2 + updated[index].assign);
+      updated[index].cia2 = val === '' || !Number.isFinite(numeric) ? val : numeric;
     } else if (field === 'assign') {
-      updated[index].assign = Math.min(20, Math.max(0, numeric));
-      updated[index].total = Math.min(50, updated[index].cia1 + updated[index].cia2 + updated[index].assign);
-    } else if (field === 'total') {
-      updated[index].total = Math.min(50, Math.max(0, numeric));
+      updated[index].assign = val === '' || !Number.isFinite(numeric) ? val : numeric;
+    } else if (field === 'endTerm') {
+      updated[index].endTerm = val === '' || !Number.isFinite(numeric) ? val : numeric;
+    }
+    
+    const values = [updated[index].cia1, updated[index].cia2, updated[index].assign, updated[index].endTerm].map(Number);
+    if (values.every((item) => Number.isFinite(item) && item >= 0 && item <= 100)) {
+      updated[index].total = Math.round(
+        Number(updated[index].cia1) * 0.20 +
+        Number(updated[index].cia2) * 0.20 +
+        Number(updated[index].endTerm) * 0.60
+      );
     }
 
     setUploadedMarks(updated);
@@ -191,6 +269,19 @@ export function FacultyMarks() {
     if (uploadedMarks.length === 0) {
       showToast('No bulk records available to publish.', 'error');
       return;
+    }
+    for (const rec of uploadedMarks) {
+      if (!isValidAcademicCode(rec.regNo)) {
+        showToast(`Register number ${rec.regNo || '(blank)'} is invalid.`, 'error');
+        return;
+      }
+      for (const [label, value] of [['CIA 1', rec.cia1], ['CIA 2', rec.cia2], ['Assignment', rec.assign], ['End Term', rec.endTerm]]) {
+        const message = validateNumber(value, `${rec.regNo} ${label}`, { min: 0, max: 100 });
+        if (message) {
+          showToast(message, 'error');
+          return;
+        }
+      }
     }
 
     uploadedMarks.forEach(rec => {
@@ -214,10 +305,7 @@ export function FacultyMarks() {
       updateMarks(rec.regNo, courseCode, 'cia1', rec.cia1);
       updateMarks(rec.regNo, courseCode, 'cia2', rec.cia2);
       updateMarks(rec.regNo, courseCode, 'assignment', rec.assign);
-      
-      const calculatedInternal = rec.cia1 + rec.cia2 + rec.assign;
-      const endTerm = Math.max(0, rec.total - calculatedInternal);
-      updateMarks(rec.regNo, courseCode, 'endTerm', endTerm);
+      updateMarks(rec.regNo, courseCode, 'endTerm', rec.endTerm);
     });
 
     showToast('Component marks synchronized and published to central database!', 'success');
@@ -231,8 +319,8 @@ export function FacultyMarks() {
 
   const downloadSampleTemplate = () => {
     const sampleData = [
-      { 'Student Name': 'Mythreyan', 'Register Number': '21CS045', 'Subject': 'Artificial Intelligence part- 01', 'CIA 1': 12, 'CIA 2': 13, 'Assignment Mark': 17, 'Internal Total': 42 },
-      { 'Student Name': 'Sajahan', 'Register Number': '21CS046', 'Subject': 'Theory of Computation', 'CIA 1': 11, 'CIA 2': 10, 'Assignment Mark': 14, 'Internal Total': 35 }
+      { 'Student Name': 'Mythreyan', 'Register Number': '21CS045', 'Subject': 'Artificial Intelligence part- 01', 'CIA 1': 85, 'CIA 2': 90, 'Assignment Mark': 95, 'End Semester': 88 },
+      { 'Student Name': 'Sajahan', 'Register Number': '21CS046', 'Subject': 'Theory of Computation', 'CIA 1': 75, 'CIA 2': 80, 'Assignment Mark': 85, 'End Semester': 82 }
     ];
     const ws = XLSX.utils.json_to_sheet(sampleData);
     const wb = XLSX.utils.book_new();
@@ -285,12 +373,13 @@ export function FacultyMarks() {
                 <div>
                   <label className="block text-sm font-semibold text-text mb-1">Class/Section</label>
                   <select 
-                    value={classSection}
-                    onChange={e => setClassSection(e.target.value)}
+                    value={selectedSectionId}
+                    onChange={e => setSelectedSectionId(e.target.value)}
                     className="w-full px-3 py-2 border border-border rounded-md text-sm text-text focus:border-accent bg-white"
                   >
-                    <option value="VI-A">VI-A (Cryptography)</option>
-                    <option value="VI-B">VI-B (Agile Software)</option>
+                    {sessions.map(s => (
+                      <option key={s.sectionId} value={s.sectionId}>{s.label}</option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -302,7 +391,6 @@ export function FacultyMarks() {
                   >
                     <option value="cia1">CIA - 1 (Internal Exam)</option>
                     <option value="cia2">CIA - 2 (Internal Exam)</option>
-                    <option value="assignment">Assignment / Seminar</option>
                     <option value="endTerm">End-Term Examination</option>
                   </select>
                 </div>
@@ -339,15 +427,31 @@ export function FacultyMarks() {
                         <td className="p-3 font-semibold text-brand">{s.regNo}</td>
                         <td className="p-3 text-text font-medium">{s.name}</td>
                         <td className="p-3">
-                          <input 
-                            type="number" 
-                            max={getMaxMarks(assessmentType)} 
-                            min="0"
-                            value={marksState[s.regNo] ?? ''}
-                            onChange={e => handleMarkChange(s.regNo, e.target.value)}
-                            className="w-full px-3 py-1 border border-border rounded-md text-sm focus:border-accent bg-white text-text" 
-                            placeholder={`0-${getMaxMarks(assessmentType)}`} 
-                          />
+                          <div className="flex items-center gap-2 max-w-xs">
+                            {editingRows[s.regNo] ? (
+                              <input 
+                                type="number" 
+                                max={getMaxMarks(assessmentType)} 
+                                min="0"
+                                value={marksState[s.regNo] ?? ''}
+                                onChange={e => handleMarkChange(s.regNo, e.target.value)}
+                                className="w-24 px-3 py-1 border border-border rounded-md text-sm focus:border-accent bg-white text-text" 
+                                placeholder={`0-${getMaxMarks(assessmentType)}`} 
+                                autoFocus
+                              />
+                            ) : (
+                              <span className="inline-block w-24 px-3 py-1 font-semibold text-text bg-surface-muted border border-border rounded-md text-center">
+                                {marksState[s.regNo] !== '' && marksState[s.regNo] !== undefined ? marksState[s.regNo] : '-'}
+                              </span>
+                            )}
+                            <Button 
+                              variant={editingRows[s.regNo] ? "primary" : "secondary"} 
+                              className="min-h-0 h-8 text-xs py-1 px-3 shrink-0"
+                              onClick={() => toggleEditRow(s.regNo)}
+                            >
+                              {editingRows[s.regNo] ? "Done" : "Edit"}
+                            </Button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -408,10 +512,10 @@ export function FacultyMarks() {
                     <li><strong>Student Name:</strong> Student identity</li>
                     <li><strong>Register Number:</strong> Unique reg code</li>
                     <li><strong>Subject:</strong> Course name / elective title</li>
-                    <li><strong>CIA 1:</strong> Internal exam 1 marks (0 - 15)</li>
-                    <li><strong>CIA 2:</strong> Internal exam 2 marks (0 - 15)</li>
-                    <li><strong>Assignment Mark:</strong> Marks obtained (0 - 20)</li>
-                    <li><strong>Internal Total:</strong> Calculated auto-sum total (0 - 50)</li>
+                    <li><strong>CIA 1:</strong> Internal exam 1 marks (0 - 100)</li>
+                    <li><strong>CIA 2:</strong> Internal exam 2 marks (0 - 100)</li>
+                    <li><strong>Assignment Mark:</strong> Marks obtained (0 - 100)</li>
+                    <li><strong>End Semester:</strong> End semester exam marks (0 - 100)</li>
                   </ul>
                 </div>
               </div>
@@ -434,16 +538,17 @@ export function FacultyMarks() {
               
               {uploadedMarks.length > 0 ? (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm border-collapse min-w-[700px]">
+                  <table className="w-full text-left text-sm border-collapse">
                     <thead>
                       <tr className="border-b border-border bg-surface-muted text-brand uppercase text-xs">
                         <th className="p-3 font-bold">Register Number</th>
                         <th className="p-3 font-bold">Student Name</th>
                         <th className="p-3 font-bold">Subject</th>
-                        <th className="p-3 font-bold w-20">CIA 1 (15)</th>
-                        <th className="p-3 font-bold w-20">CIA 2 (15)</th>
-                        <th className="p-3 font-bold w-20">Assign (20)</th>
-                        <th className="p-3 font-bold w-20">Total (50)</th>
+                        <th className="p-3 font-bold w-20">CIA 1 (100)</th>
+                        <th className="p-3 font-bold w-20">CIA 2 (100)</th>
+                        <th className="p-3 font-bold w-20">Assign (100)</th>
+                        <th className="p-3 font-bold w-20">End Sem (100)</th>
+                        <th className="p-3 font-bold w-20">Total (100)</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -456,7 +561,7 @@ export function FacultyMarks() {
                             <input 
                               type="number"
                               min="0"
-                              max="15"
+                              max="100"
                               value={rec.cia1}
                               onChange={e => handleInlineFieldChange(index, 'cia1', e.target.value)}
                               className="w-14 px-1 py-1 border border-border rounded focus:border-accent text-sm text-text bg-white"
@@ -466,7 +571,7 @@ export function FacultyMarks() {
                             <input 
                               type="number"
                               min="0"
-                              max="15"
+                              max="100"
                               value={rec.cia2}
                               onChange={e => handleInlineFieldChange(index, 'cia2', e.target.value)}
                               className="w-14 px-1 py-1 border border-border rounded focus:border-accent text-sm text-text bg-white"
@@ -476,7 +581,7 @@ export function FacultyMarks() {
                             <input 
                               type="number"
                               min="0"
-                              max="20"
+                              max="100"
                               value={rec.assign}
                               onChange={e => handleInlineFieldChange(index, 'assign', e.target.value)}
                               className="w-14 px-1 py-1 border border-border rounded focus:border-accent text-sm text-text bg-white"
@@ -486,11 +591,16 @@ export function FacultyMarks() {
                             <input 
                               type="number"
                               min="0"
-                              max="50"
-                              value={rec.total}
-                              onChange={e => handleInlineFieldChange(index, 'total', e.target.value)}
-                              className="w-16 px-1 py-1 border border-border rounded focus:border-accent text-sm text-brand font-bold bg-[#fdfcfb]"
+                              max="100"
+                              value={rec.endTerm}
+                              onChange={e => handleInlineFieldChange(index, 'endTerm', e.target.value)}
+                              className="w-14 px-1 py-1 border border-border rounded focus:border-accent text-sm text-text bg-white"
                             />
+                          </td>
+                          <td className="p-3 text-center">
+                            <span className="w-16 px-1 py-1 text-sm text-brand font-bold bg-[#fdfcfb] block">
+                              {rec.total}
+                            </span>
                           </td>
                         </tr>
                       ))}

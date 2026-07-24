@@ -4,6 +4,14 @@ db = db.getSiblingDB('campus_connect');
 const attendanceResult = db.attendance_logs.deleteMany({});
 print('Deleted ' + attendanceResult.deletedCount + ' attendance logs.');
 
+// Clear schedules
+const schedulesResult = db.schedules.deleteMany({});
+print('Deleted ' + schedulesResult.deletedCount + ' schedules.');
+
+// Clear timetable
+const timetableResult = db.timetable.deleteMany({});
+print('Deleted ' + timetableResult.deletedCount + ' timetable entries.');
+
 // Update course enrollments to 0 marks and 'F' grade (gradeId: 10)
 const enrollmentsResult = db.course_enrollments.updateMany({}, {
   $set: {

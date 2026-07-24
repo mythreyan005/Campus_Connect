@@ -44,7 +44,7 @@ export const adminUsers = [
     semester: 'N/A',
     section: 'N/A',
     username: 'charles.sanjay',
-    authStatus: 'Password reset due',
+    authStatus: 'Active',
   },
   {
     id: 'USR-1004',

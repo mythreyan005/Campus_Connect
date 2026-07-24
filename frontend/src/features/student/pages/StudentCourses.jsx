@@ -49,7 +49,7 @@ export function StudentCourses() {
       <PageHeader description="Current semester learning plan and course details." title="My Courses" />
       <Card>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+          <table className="w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-y border-border bg-surface-muted text-xs uppercase tracking-wide text-brand">
                 <th className="px-3 py-3">Course Code</th>
@@ -76,7 +76,7 @@ export function StudentCourses() {
                       className="h-8 min-h-0 text-xs text-brand font-bold"
                       onClick={() => navigate(`/student/courses/${course.courseCode}`)}
                     >
-                      Study Materials
+                      Syllabus and Study Materials
                     </Button>
                   </td>
                 </tr>

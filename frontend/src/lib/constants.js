@@ -29,9 +29,7 @@ export const sidebarNav = {
     { label: 'Helpdesk', path: '/faculty/report-issue' },
   ],
   [ROLES.admin]: [
-    { label: 'Dashboard', path: '/admin' },
-    { label: 'Student Management', path: '/admin/students' },
-    { label: 'Faculty Management', path: '/admin/faculty' },
+    { label: 'User Management', path: '/admin/users' },
     { label: 'Departments', path: '/admin/departments' },
     { label: 'Courses', path: '/admin/courses' },
     { label: 'Academic Calendar', path: '/admin/calendar' },

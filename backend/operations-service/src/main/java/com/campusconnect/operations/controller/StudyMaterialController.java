@@ -17,10 +17,21 @@ import java.util.Optional;
 public class StudyMaterialController {
 
     private final StudyMaterialRepository studyMaterialRepository;
+    private final com.campusconnect.operations.repository.FacultyRepository facultyRepository;
+    private final com.campusconnect.operations.repository.CourseRepository courseRepository;
+    private final com.campusconnect.operations.repository.SectionRepository sectionRepository;
     private final java.nio.file.Path fileStorageLocation;
 
-    public StudyMaterialController(StudyMaterialRepository studyMaterialRepository) {
+    public StudyMaterialController(
+            StudyMaterialRepository studyMaterialRepository,
+            com.campusconnect.operations.repository.FacultyRepository facultyRepository,
+            com.campusconnect.operations.repository.CourseRepository courseRepository,
+            com.campusconnect.operations.repository.SectionRepository sectionRepository
+    ) {
         this.studyMaterialRepository = studyMaterialRepository;
+        this.facultyRepository = facultyRepository;
+        this.courseRepository = courseRepository;
+        this.sectionRepository = sectionRepository;
         this.fileStorageLocation = java.nio.file.Paths.get("uploads").toAbsolutePath().normalize();
         try {
             java.nio.file.Files.createDirectories(this.fileStorageLocation);
@@ -36,6 +47,22 @@ public class StudyMaterialController {
             @RequestParam("courseName") String courseName
     ) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        
+        Optional<com.campusconnect.operations.model.Faculty> optFaculty = facultyRepository.findByEmailIgnoreCase(email);
+        if (optFaculty.isPresent()) {
+            com.campusconnect.operations.model.Faculty faculty = optFaculty.get();
+            Optional<com.campusconnect.operations.model.Course> optCourse = courseRepository.findByCourseCodeIgnoreCase(courseCode);
+            if (optCourse.isEmpty()) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new MessageResponse("Course not found."));
+            }
+            List<com.campusconnect.operations.model.Section> facultySections = sectionRepository.findByFacultyId(faculty.getId()).stream()
+                    .filter(s -> s.getCourseId().equals(optCourse.get().getId()))
+                    .toList();
+            if (facultySections.isEmpty()) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("You are not authorized to upload materials for this course."));
+            }
+        }
+        
         String originalFileName = org.springframework.util.StringUtils.cleanPath(file.getOriginalFilename());
         
         String fileExtension = "";

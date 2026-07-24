@@ -50,9 +50,9 @@ async function run() {
 
   try {
     console.log('Logging in as users...');
-    const stu1Token = await login('student1@campus.edu', 'StudentPass123');
-    const stu2Token = await login('student2@campus.edu', 'StudentPass123');
-    const fac1Token = await login('faculty1@campus.edu', 'FacultyPass123');
+    const stu1Token = await login('student1@campus', 'student123');
+    const stu2Token = await login('student2@campus.edu', 'student123');
+    const fac1Token = await login('faculty1@campus.edu', 'faculty123');
     const adminToken = await login('admin@demo.com', 'admin123');
     console.log('Tokens obtained successfully.');
 
@@ -119,8 +119,8 @@ async function run() {
     const student2Grades = res4.data;
     // Update first course grades (Cryptography)
     student2Grades.courses[0].internal1 = 80;
-    student2Grades.courses[0].internal2 = 90;
-    student2Grades.courses[0].endSemester = 70;
+    student2Grades.courses[0].internal2 = 80;
+    student2Grades.courses[0].endSemester = 80;
 
     const res5 = await callAPI('http://localhost:8082/api/student/grades/STU002', 'PUT', fac1Token, student2Grades);
     console.log('Status Code:', res5.status);

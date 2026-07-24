@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react'
+import { Link } from 'react-router'
 import * as XLSX from 'xlsx'
 import { Card } from '../../../components/common/Card.jsx'
 import { PageHeader } from '../../../components/common/PageHeader.jsx'
 import { Button } from '../../../components/common/Button.jsx'
-import { storage } from '../../../lib/storage.js'
 import { useUniversity } from '../../../contexts/UniversityContext.jsx'
 import { useAuth } from '../../../hooks/useAuth.js'
 import { Upload, HelpCircle } from 'lucide-react'
@@ -14,8 +14,28 @@ export function FacultyAttendance() {
 
   const [attendanceMode, setAttendanceMode] = useState('daily') // 'daily' or 'bulk'
 
+  const facultyRecord = (db.facultyRecords || []).find(
+    (f) => f.email?.toLowerCase() === user?.email?.toLowerCase()
+  )
+
+  const assignedSections = (db.sectionRecords || []).filter(
+    (section) => Number(section.faculty_id) === Number(facultyRecord?.id)
+  )
+
+  const sessions = assignedSections.map(sec => {
+    const course = (db.courseCatalog || []).find(c => c.id === sec.course_id);
+    const semester = (db.semesterRecords || []).find(item => item.id === sec.semester_id);
+    const fullSectionName = `${semester?.term || ''}-${sec.section_name}`.replace(/^-|-$/g, '');
+    return {
+      sectionId: sec.id,
+      courseCode: course?.course_code || '',
+      courseTitle: course?.title || '',
+      label: `${fullSectionName} (${course?.title || ''})`
+    };
+  }).filter(s => s.courseCode);
+
   // Daily session state
-  const [classSection, setClassSection] = useState('VI-A')
+  const [selectedSectionId, setSelectedSectionId] = useState('')
   const [date, setDate] = useState(new Date().toISOString().split('T')[0])
   const [timeSlot, setTimeSlot] = useState('09:00 AM - 10:00 AM')
 
@@ -23,6 +43,13 @@ export function FacultyAttendance() {
   const [attendance, setAttendance] = useState({})
   const [isSubmitted, setIsSubmitted] = useState(false)
   const [isEditing, setIsEditing] = useState(false)
+
+  // Initialize selectedSectionId
+  useEffect(() => {
+    if (!selectedSectionId && sessions.length > 0) {
+      setSelectedSectionId(sessions[0].sectionId);
+    }
+  }, [sessions, selectedSectionId])
   
   // Bulk upload state
   const [uploadedAttendance, setUploadedAttendance] = useState(() => {
@@ -39,7 +66,8 @@ export function FacultyAttendance() {
 
   // Map class selection to course code
   const getCourseCode = () => {
-    return classSection === 'VI-A' ? 'AI-501' : 'ASW-502';
+    const session = sessions.find(s => String(s.sectionId) === String(selectedSectionId));
+    return session ? session.courseCode : '';
   }
 
   // Initialize fresh attendance roster
@@ -51,35 +79,41 @@ export function FacultyAttendance() {
     setAttendance(fresh)
   }
 
-  const getStorageKey = () => `attendance_${classSection}_${date}_${timeSlot}`
-
   const loadRoster = (showSuccessToast = true) => {
+    if (!selectedSectionId) return;
     const courseCode = getCourseCode();
-    const selectedSection = classSection.split('-')[1] || 'A';
     
-    // 1. Get all enrollments for this course
-    const enrollments = db.courses.filter(c => c.courseCode === courseCode);
+    // 1. Get all enrollments for this section
+    const sectionEnrollments = (db.enrollmentRecords || []).filter(
+      e => String(e.section_id) === String(selectedSectionId)
+    );
     
     // 2. Fetch corresponding student profiles
-    const studentRoster = enrollments.map(e => {
-      const student = db.students.find(s => s.regNo === e.studentRegNo) || { name: 'Unknown Student' };
+    const studentRoster = sectionEnrollments.map(e => {
+      const rawStudent = (db.studentRecords || []).find(s => s.id === e.student_id);
+      const student = (db.students || []).find(s => s.regNo === rawStudent?.reg_no);
+      if (!rawStudent || !student) return null;
       return {
-        regNo: e.studentRegNo,
+        regNo: rawStudent.reg_no || '',
         name: student.name,
         section: student.section
       };
-    }).filter(student => student.section === selectedSection);
+    }).filter(s => s !== null);
 
     setRoster(studentRoster);
 
-    // 3. Load saved session data or init fresh
-    const key = getStorageKey()
-    const saved = storage.get(key)
+    // 3. Load saved session data from DB logs or init fresh
+    const sessionLogs = db.attendanceLogs.filter(
+      log => log.courseCode === courseCode &&
+             log.date === date &&
+             log.timeSlot === timeSlot
+    );
     
-    if (saved) {
+    if (sessionLogs.length > 0) {
       const cleanedSaved = {};
       studentRoster.forEach(s => {
-        cleanedSaved[s.regNo] = saved[s.regNo] || 'P';
+        const log = sessionLogs.find(l => l.studentRegNo === s.regNo);
+        cleanedSaved[s.regNo] = log ? log.status : 'P';
       });
       setAttendance(cleanedSaved)
       setIsSubmitted(true)
@@ -93,13 +127,13 @@ export function FacultyAttendance() {
     }
   }
 
-  // Load roster initially and when parameters change
+  // Load roster initially and when parameters change or DB updates
   useEffect(() => {
-    if (attendanceMode === 'daily') {
+    if (attendanceMode === 'daily' && selectedSectionId) {
       loadRoster(false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [classSection, date, timeSlot, attendanceMode])
+  }, [selectedSectionId, date, timeSlot, attendanceMode, db.attendanceLogs])
 
   const handleStatusChange = (regNo, status) => {
     if (isSubmitted && !isEditing) return
@@ -115,22 +149,24 @@ export function FacultyAttendance() {
     setAttendance(allP)
   }
 
-  const submitAttendance = () => {
+  const submitAttendance = async () => {
     const courseCode = getCourseCode();
-    const key = getStorageKey();
 
     const rosterList = roster.map(s => ({
       studentRegNo: s.regNo,
       status: attendance[s.regNo] || 'P'
     }));
 
-    // Submit transactional daily log roster to central database context
-    submitDailyAttendance(rosterList, courseCode, date, timeSlot, user?.email);
-
-    storage.set(key, attendance);
-    setIsSubmitted(true);
-    setIsEditing(false);
-    showToast('Attendance successfully submitted and saved to database!', 'success');
+    try {
+      // Submit transactional daily log roster to central database context
+      await submitDailyAttendance(rosterList, courseCode, date, timeSlot);
+      setIsSubmitted(true);
+      setIsEditing(false);
+      showToast('Attendance successfully submitted and saved to database!', 'success');
+    } catch (err) {
+      console.error(err);
+      showToast('Failed to submit attendance.', 'error');
+    }
   }
 
   // Excel Bulk upload logic
@@ -235,6 +271,35 @@ export function FacultyAttendance() {
     XLSX.writeFile(wb, 'attendance_upload_template.xlsx');
   };
 
+  const getStudentCourseAttendance = (regNo) => {
+    const courseCode = getCourseCode();
+    const att = db.attendance.find(a => a.studentRegNo === regNo && a.courseCode === courseCode);
+    if (!att) return { percent: 0, text: '0/0 (0%)' };
+    const held = att.held || 0;
+    const percent = att.percentage !== undefined ? Math.round(att.percentage) : 0;
+    const present = held > 0 ? Math.round((percent / 100) * held) : 0;
+    return {
+      percent,
+      text: `${present}/${held} (${percent}%)`
+    };
+  }
+
+  const getStudentOverallAttendance = (regNo) => {
+    const studentAttendance = db.attendance.filter(a => a.studentRegNo === regNo);
+    let totalHeld = 0;
+    let totalPresent = 0;
+    studentAttendance.forEach(a => {
+      totalHeld += a.held;
+      const pct = a.percentage !== undefined ? a.percentage : 0;
+      totalPresent += a.held > 0 ? Math.round((pct / 100) * a.held) : 0;
+    });
+    const percent = totalHeld > 0 ? Math.round((totalPresent / totalHeld) * 100) : 0;
+    return {
+      percent,
+      text: `${percent}%`
+    };
+  }
+
   const isLocked = isSubmitted && !isEditing
 
   return (
@@ -281,20 +346,21 @@ export function FacultyAttendance() {
                   <label className="block text-sm font-semibold text-text mb-1">Class/Section</label>
                   <select 
                     className="w-full px-3 py-2 border border-border rounded-md text-sm text-text focus:border-accent bg-white"
-                    value={classSection}
-                    onChange={e => setClassSection(e.target.value)}
+                    value={selectedSectionId}
+                    onChange={e => setSelectedSectionId(e.target.value)}
                   >
-                    <option value="VI-A">VI-A (Cryptography)</option>
-                    <option value="VI-B">VI-B (Agile Software)</option>
+                    {sessions.map(s => (
+                      <option key={s.sectionId} value={s.sectionId}>{s.label}</option>
+                    ))}
                   </select>
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-text mb-1">Date</label>
                   <input 
                     type="date" 
-                    className="w-full px-3 py-2 border border-border rounded-md text-sm text-text focus:border-accent bg-white" 
+                    className="w-full px-3 py-2 border border-border rounded-md text-sm text-text bg-surface-muted cursor-not-allowed" 
                     value={date}
-                    onChange={e => setDate(e.target.value)}
+                    disabled
                   />
                 </div>
                 <div>
@@ -337,42 +403,66 @@ export function FacultyAttendance() {
                     <tr className="border-b border-border bg-surface-muted text-brand uppercase text-xs">
                       <th className="p-3 font-bold">Reg No</th>
                       <th className="p-3 font-bold">Name</th>
+                      <th className="p-3 font-bold text-center">Course Attendance</th>
+                      <th className="p-3 font-bold text-center">Overall Attendance</th>
                       <th className="p-3 font-bold text-center">Status</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {roster.map(s => (
-                      <tr key={s.regNo} className="border-b border-border hover:bg-brand-light/30 transition-colors">
-                        <td className="p-3 font-semibold text-brand">{s.regNo}</td>
-                        <td className="p-3 text-text">{s.name}</td>
-                        <td className="p-3 text-center">
-                          <div className="flex justify-center gap-5">
-                            <label className={`flex items-center gap-1.5 cursor-pointer ${isLocked ? 'opacity-60 cursor-not-allowed' : ''}`}>
-                              <input 
-                                type="radio" 
-                                name={`att-${s.regNo}`} 
-                                checked={attendance[s.regNo] === 'P'}
-                                onChange={() => handleStatusChange(s.regNo, 'P')}
-                                disabled={isLocked}
-                                className="accent-[#486b5b]" 
-                              />
-                              <span className={`text-xs font-bold ${attendance[s.regNo] === 'P' ? 'text-[#486b5b]' : 'text-text-muted'}`}>P</span>
-                            </label>
-                            <label className={`flex items-center gap-1.5 cursor-pointer ${isLocked ? 'opacity-60 cursor-not-allowed' : ''}`}>
-                              <input 
-                                type="radio" 
-                                name={`att-${s.regNo}`} 
-                                checked={attendance[s.regNo] === 'A'}
-                                onChange={() => handleStatusChange(s.regNo, 'A')}
-                                disabled={isLocked}
-                                className="accent-error" 
-                              />
-                              <span className={`text-xs font-bold ${attendance[s.regNo] === 'A' ? 'text-error' : 'text-text-muted'}`}>A</span>
-                            </label>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                    {roster.map(s => {
+                      const courseAtt = getStudentCourseAttendance(s.regNo);
+                      const overallAtt = getStudentOverallAttendance(s.regNo);
+                      return (
+                        <tr key={s.regNo} className="border-b border-border hover:bg-brand-light/30 transition-colors">
+                          <td className="p-3 font-semibold text-brand">
+                            <Link to={`/faculty/students/${s.regNo}`} className="hover:underline hover:text-accent">
+                              {s.regNo}
+                            </Link>
+                          </td>
+                          <td className="p-3 text-text font-medium">
+                            <Link to={`/faculty/students/${s.regNo}`} className="hover:underline hover:text-brand">
+                              {s.name}
+                            </Link>
+                          </td>
+                          <td className="p-3 text-center text-text font-medium">
+                            <span className={courseAtt.percent < 85 ? 'text-error font-bold' : 'text-brand font-bold'}>
+                              {courseAtt.text}
+                            </span>
+                          </td>
+                          <td className="p-3 text-center text-text font-medium">
+                            <span className={overallAtt.percent < 85 ? 'text-error font-bold' : 'text-brand font-bold'}>
+                              {overallAtt.text}
+                            </span>
+                          </td>
+                          <td className="p-3 text-center">
+                            <div className="flex justify-center gap-5">
+                              <label className={`flex items-center gap-1.5 cursor-pointer ${isLocked ? 'opacity-60 cursor-not-allowed' : ''}`}>
+                                <input 
+                                  type="radio" 
+                                  name={`att-${s.regNo}`} 
+                                  checked={attendance[s.regNo] === 'P'}
+                                  onChange={() => handleStatusChange(s.regNo, 'P')}
+                                  disabled={isLocked}
+                                  className="accent-[#486b5b]" 
+                                />
+                                <span className={`text-xs font-bold ${attendance[s.regNo] === 'P' ? 'text-[#486b5b]' : 'text-text-muted'}`}>P</span>
+                              </label>
+                              <label className={`flex items-center gap-1.5 cursor-pointer ${isLocked ? 'opacity-60 cursor-not-allowed' : ''}`}>
+                                <input 
+                                  type="radio" 
+                                  name={`att-${s.regNo}`} 
+                                  checked={attendance[s.regNo] === 'A'}
+                                  onChange={() => handleStatusChange(s.regNo, 'A')}
+                                  disabled={isLocked}
+                                  className="accent-error" 
+                                />
+                                <span className={`text-xs font-bold ${attendance[s.regNo] === 'A' ? 'text-error' : 'text-text-muted'}`}>A</span>
+                              </label>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               ) : (

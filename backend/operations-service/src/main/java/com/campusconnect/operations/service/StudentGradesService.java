@@ -66,9 +66,9 @@ public class StudentGradesService {
                 if (sec.isPresent() && sec.get().getCourseId() != null) {
                     Optional<Course> course = courseRepository.findById(sec.get().getCourseId());
                     if (course.isPresent()) {
-                        Double i1 = enrollment.getCia1() != null ? enrollment.getCia1() * 5.0 : null;
-                        Double i2 = enrollment.getCia2() != null ? enrollment.getCia2() * 5.0 : null;
-                        Double es = enrollment.getEndTerm() != null ? enrollment.getEndTerm() * 2.0 : null;
+                        Double i1 = enrollment.getCia1() != null ? enrollment.getCia1().doubleValue() : null;
+                        Double i2 = enrollment.getCia2() != null ? enrollment.getCia2().doubleValue() : null;
+                        Double es = enrollment.getEndTerm() != null ? enrollment.getEndTerm().doubleValue() : null;
                         Double total = calculateTotal(i1, i2, es);
 
                         courses.add(CourseGrade.builder()

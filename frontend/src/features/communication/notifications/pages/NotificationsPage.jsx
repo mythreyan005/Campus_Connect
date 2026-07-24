@@ -1,5 +1,26 @@
 import { useContext, useState } from 'react'
 import { useNavigate } from 'react-router'
+
+function parseDescription(description) {
+  if (!description) return {}
+  const regNoMatch = description.match(/Student .*?\((.*?)\) requested/)
+  const deptMatch = description.match(/Department:\s*(.*)/)
+  const semMatch = description.match(/Semester:\s*(.*?), Section:/)
+  const secMatch = description.match(/Section:\s*(.*)/)
+  const emailMatch = description.match(/University Email:\s*(.*)/)
+  const phoneMatch = description.match(/Contact Phone:\s*(.*)/)
+  const addressMatch = description.match(/Local Address:\s*([\s\S]*)/)
+
+  return {
+    regNo: regNoMatch ? regNoMatch[1].trim() : '',
+    department: deptMatch ? deptMatch[1].trim() : '',
+    semester: semMatch ? semMatch[1].trim() : '',
+    section: secMatch ? secMatch[1].trim() : '',
+    email: emailMatch ? emailMatch[1].trim() : '',
+    phone: phoneMatch ? phoneMatch[1].trim() : '',
+    address: addressMatch ? addressMatch[1].trim() : '',
+  }
+}
 import { useAuth } from '../../../../hooks/useAuth.js'
 import {
   AlertTriangle,
@@ -41,6 +62,7 @@ const TYPE_STYLE = {
   fee:          'bg-red-50 border-red-200 text-red-700',
   broadcast:    'bg-[#fef9ee] border-accent/30 text-accent',
   message:      'bg-brand/5 border-brand/20 text-brand',
+  access_request: 'bg-yellow-50 border-yellow-200 text-yellow-700',
 }
 
 const TABS = ['All', 'Unread', 'Announcements', 'Assignments', 'Grades', 'Attendance']
@@ -128,6 +150,22 @@ export function NotificationsPage() {
     const notif = notifications.find((n) => n.id === id)
     if (notif?.type === 'chat') {
       navigate(`/${role}/messages`, { state: { selectEmail: notif.senderEmail } })
+    } else if (notif?.type === 'access_request') {
+      const details = parseDescription(notif.description)
+      navigate('/admin/users', {
+        state: {
+          autofillStudent: {
+            name: notif.senderName,
+            email: notif.senderEmail,
+            regNo: details.regNo,
+            department: details.department,
+            semester: details.semester,
+            section: details.section,
+            phone: details.phone,
+            address: details.address,
+          }
+        }
+      })
     }
   }
 

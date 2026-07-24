@@ -4,6 +4,7 @@ import com.campusconnect.operations.model.*;
 import com.campusconnect.operations.repository.*;
 import com.campusconnect.operations.service.UniversityProjectionService;
 import com.campusconnect.operations.service.StudentAttendanceService;
+import com.campusconnect.operations.service.GroqService;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -34,6 +35,7 @@ public class FacultyController {
     private final ExamMaterialRepository examMaterialRepository;
     private final StudentAttendanceService studentAttendanceService;
     private final SubmissionContentRepository submissionContentRepository;
+    private final GroqService groqService;
 
     public FacultyController(
             StudentRepository studentRepository,
@@ -47,7 +49,8 @@ public class FacultyController {
             UniversityProjectionService projectionService,
             ExamMaterialRepository examMaterialRepository,
             StudentAttendanceService studentAttendanceService,
-            SubmissionContentRepository submissionContentRepository
+            SubmissionContentRepository submissionContentRepository,
+            GroqService groqService
     ) {
         this.studentRepository = studentRepository;
         this.courseRepository = courseRepository;
@@ -61,6 +64,7 @@ public class FacultyController {
         this.examMaterialRepository = examMaterialRepository;
         this.studentAttendanceService = studentAttendanceService;
         this.submissionContentRepository = submissionContentRepository;
+        this.groqService = groqService;
     }
 
     private String getAuthenticatedFacultyEmail() {
@@ -74,27 +78,36 @@ public class FacultyController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new MessageResponse("Course not found."));
         }
 
-        List<Long> sectionIds = sectionRepository.findByCourseId(optCourse.get().getId())
-                .stream()
-                .filter(s -> s.getSectionName() != null && s.getSectionName().equalsIgnoreCase(section))
-                .map(Section::getId)
-                .toList();
+        // Check faculty authorization
+        String facultyEmail = getAuthenticatedFacultyEmail();
+        Optional<Faculty> optFaculty = facultyRepository.findByEmailIgnoreCase(facultyEmail);
+        if (optFaculty.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("Access denied."));
+        }
+        Faculty faculty = optFaculty.get();
 
-        List<StudentRosterResponse> roster = sectionIds.isEmpty()
-                ? List.of()
-                : enrollmentRepository.findBySectionIdIn(sectionIds).stream()
-                        .map(enrollment -> studentRepository.findById(enrollment.getStudentId())
-                                .map(student -> new StudentRosterResponse(
-                                        student.getRegNo(),
-                                        student.getName(),
-                                        enrollment.getCia1(),
-                                        enrollment.getCia2(),
-                                        enrollment.getAssignment(),
-                                        enrollment.getEndTerm()
-                                ))
-                                .orElse(null))
-                        .filter(item -> item != null)
-                        .toList();
+        Optional<Section> targetSection = sectionRepository.findByCourseId(optCourse.get().getId()).stream()
+                .filter(s -> s.getSectionName() != null && s.getSectionName().equalsIgnoreCase(section))
+                .filter(s -> s.getFacultyId() != null && s.getFacultyId().equals(faculty.getId()))
+                .findFirst();
+        if (targetSection.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("You are not authorized to manage this course section."));
+        }
+
+        List<Long> sectionIds = List.of(targetSection.get().getId());
+        List<StudentRosterResponse> roster = enrollmentRepository.findBySectionIdIn(sectionIds).stream()
+                .map(enrollment -> studentRepository.findById(enrollment.getStudentId())
+                        .map(student -> new StudentRosterResponse(
+                                student.getRegNo(),
+                                student.getName(),
+                                enrollment.getCia1(),
+                                enrollment.getCia2(),
+                                enrollment.getAssignment(),
+                                enrollment.getEndTerm()
+                        ))
+                        .orElse(null))
+                .filter(item -> item != null)
+                .toList();
 
         return ResponseEntity.ok(roster);
     }
@@ -108,9 +121,30 @@ public class FacultyController {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new MessageResponse("Date must use yyyy-MM-dd format."));
         }
 
-        Long facultyId = facultyRepository.findByEmailIgnoreCase(getAuthenticatedFacultyEmail())
-                .map(Faculty::getId)
-                .orElseGet(this::defaultFacultyId);
+        if (!logDate.equals(LocalDate.now())) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new MessageResponse("Only the current date can be marked."));
+        }
+
+        String facultyEmail = getAuthenticatedFacultyEmail();
+        Optional<Faculty> optFaculty = facultyRepository.findByEmailIgnoreCase(facultyEmail);
+        if (optFaculty.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("Access denied."));
+        }
+        Faculty faculty = optFaculty.get();
+
+        Optional<Course> optCourse = courseRepository.findByCourseCodeIgnoreCase(request.getCourseCode());
+        if (optCourse.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new MessageResponse("Course not found."));
+        }
+
+        List<Section> facultySections = sectionRepository.findByFacultyId(faculty.getId()).stream()
+                .filter(s -> s.getCourseId().equals(optCourse.get().getId()))
+                .toList();
+        if (facultySections.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("You are not authorized to mark attendance for this course."));
+        }
+
+        Long facultyId = faculty.getId();
 
         for (AttendanceRosterItem item : request.getRoster()) {
             Optional<Student> optStudent = studentRepository.findByRegNo(item.getStudentRegNo());
@@ -141,7 +175,7 @@ public class FacultyController {
 
             attendanceLogRepository.save(log);
             
-            studentAttendanceService.recalculateAttendance(item.getStudentRegNo());
+            studentAttendanceService.recalculateAttendance(item.getStudentRegNo(), request.getCourseCode());
         }
 
         return ResponseEntity.ok(new MessageResponse("Attendance roster submitted successfully."));
@@ -149,6 +183,13 @@ public class FacultyController {
 
     @PostMapping("/marks")
     public ResponseEntity<?> updateMarks(@RequestBody MarksUpdateRequest request) {
+        String facultyEmail = getAuthenticatedFacultyEmail();
+        Optional<Faculty> optFaculty = facultyRepository.findByEmailIgnoreCase(facultyEmail);
+        if (optFaculty.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("Access denied."));
+        }
+        Faculty faculty = optFaculty.get();
+
         Optional<Student> optStudent = studentRepository.findByRegNo(request.getStudentRegNo());
         if (optStudent.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new MessageResponse("Student not found."));
@@ -160,18 +201,26 @@ public class FacultyController {
         }
 
         CourseEnrollment enrollment = optEnrollment.get();
+
+        Optional<Section> targetSection = sectionRepository.findById(enrollment.getSectionId());
+        if (targetSection.isEmpty() || !faculty.getId().equals(targetSection.get().getFacultyId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("You are not authorized to update marks for this course."));
+        }
+
         switch (request.getComponent().toLowerCase()) {
-            case "cia1" -> enrollment.setCia1(clamp(request.getMarks(), 0, 15));
-            case "cia2" -> enrollment.setCia2(clamp(request.getMarks(), 0, 15));
-            case "assignment" -> enrollment.setAssignment(clamp(request.getMarks(), 0, 20));
-            case "endterm", "end_term" -> enrollment.setEndTerm(clamp(request.getMarks(), 0, 50));
+            case "cia1" -> enrollment.setCia1(clamp(request.getMarks(), 0, 100));
+            case "cia2" -> enrollment.setCia2(clamp(request.getMarks(), 0, 100));
+            case "assignment" -> enrollment.setAssignment(clamp(request.getMarks(), 0, 100));
+            case "endterm", "end_term" -> enrollment.setEndTerm(clamp(request.getMarks(), 0, 100));
             default -> {
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new MessageResponse("Invalid assessment component."));
             }
         }
 
-        int total = value(enrollment.getCia1()) + value(enrollment.getCia2())
-                + value(enrollment.getAssignment()) + value(enrollment.getEndTerm());
+        double weightedTotal = value(enrollment.getCia1()) * 0.20
+                             + value(enrollment.getCia2()) * 0.20
+                             + value(enrollment.getEndTerm()) * 0.60;
+        int total = (int) Math.round(weightedTotal);
         enrollment.setTotal(total);
         enrollment.setProgress(total);
         Grade grade = projectionService.resolveGrade(total);
@@ -190,6 +239,20 @@ public class FacultyController {
 
     @PostMapping("/assignments")
     public ResponseEntity<?> createAssignment(@RequestBody AssignmentCreateRequest request) {
+        String facultyEmail = getAuthenticatedFacultyEmail();
+        Optional<Faculty> optFaculty = facultyRepository.findByEmailIgnoreCase(facultyEmail);
+        if (optFaculty.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("Access denied."));
+        }
+        Faculty faculty = optFaculty.get();
+
+        if (request.getTitle() == null || request.getTitle().trim().isEmpty() ||
+            request.getDueDate() == null || request.getDueDate().trim().isEmpty() ||
+            request.getQuestionFileName() == null || request.getQuestionFileName().trim().isEmpty() ||
+            request.getQuestionContent() == null || request.getQuestionContent().trim().isEmpty()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new MessageResponse("All assignment fields are compulsory, including the question paper PDF."));
+        }
+
         Optional<Course> optCourse = courseRepository.findByCourseCodeIgnoreCase(request.getCourseCode());
         if (optCourse.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new MessageResponse("Course not found."));
@@ -203,15 +266,19 @@ public class FacultyController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new MessageResponse("Section not found for course."));
         }
 
-        Long facultyId = facultyRepository.findByEmailIgnoreCase(getAuthenticatedFacultyEmail())
-                .map(Faculty::getId)
-                .orElse(optSection.get().getFacultyId());
+        if (!faculty.getId().equals(optSection.get().getFacultyId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("You are not authorized to create assignments for this section."));
+        }
+
+        Long facultyId = faculty.getId();
 
         Assignment assignment = Assignment.builder()
                 .title(request.getTitle())
                 .sectionId(optSection.get().getId())
                 .dueDate(parseDueDate(request.getDueDate()))
                 .createdByFacultyId(facultyId)
+                .questionFileName(request.getQuestionFileName())
+                .questionContent(request.getQuestionContent())
                 .build();
 
         assignmentRepository.save(assignment);
@@ -234,6 +301,13 @@ public class FacultyController {
 
     @PostMapping("/assignments/grade")
     public ResponseEntity<?> gradeSubmission(@RequestBody GradeRequest request) {
+        String facultyEmail = getAuthenticatedFacultyEmail();
+        Optional<Faculty> optFaculty = facultyRepository.findByEmailIgnoreCase(facultyEmail);
+        if (optFaculty.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("Access denied."));
+        }
+        Faculty faculty = optFaculty.get();
+
         Long submissionId = parseId(request.getSubmissionId());
         if (submissionId == null) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new MessageResponse("Invalid submission id."));
@@ -245,6 +319,16 @@ public class FacultyController {
         }
 
         AssignmentSubmission sub = optSub.get();
+
+        Optional<Assignment> optAssignment = assignmentRepository.findById(sub.getAssignmentId());
+        if (optAssignment.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new MessageResponse("Assignment not found."));
+        }
+        Optional<Section> optSection = sectionRepository.findById(optAssignment.get().getSectionId());
+        if (optSection.isEmpty() || !faculty.getId().equals(optSection.get().getFacultyId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("You are not authorized to grade submissions for this section."));
+        }
+
         sub.setStatus("Graded");
         sub.setMarks(clamp(request.getMarks(), 0, 100));
         sub.setFeedback(request.getFeedback());
@@ -255,6 +339,52 @@ public class FacultyController {
                 .ifPresent(sc -> sub.setContent(sc.getContent()));
 
         return ResponseEntity.ok(sub);
+    }
+
+    @PostMapping("/assignments/submissions/{id}/evaluate")
+    public ResponseEntity<?> evaluateSubmission(@PathVariable Long id) {
+        String facultyEmail = getAuthenticatedFacultyEmail();
+        Optional<Faculty> optFaculty = facultyRepository.findByEmailIgnoreCase(facultyEmail);
+        if (optFaculty.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("Access denied."));
+        }
+        Faculty faculty = optFaculty.get();
+
+        Optional<AssignmentSubmission> optSub = submissionRepository.findById(id);
+        if (optSub.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new MessageResponse("Submission record not found."));
+        }
+        AssignmentSubmission sub = optSub.get();
+
+        Optional<Assignment> optAssignment = assignmentRepository.findById(sub.getAssignmentId());
+        if (optAssignment.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new MessageResponse("Assignment not found."));
+        }
+        Assignment assignment = optAssignment.get();
+
+        Optional<Section> optSection = sectionRepository.findById(assignment.getSectionId());
+        if (optSection.isEmpty() || !faculty.getId().equals(optSection.get().getFacultyId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("You are not authorized to evaluate submissions for this section."));
+        }
+
+        // Get student submission content
+        Optional<SubmissionContent> optContent = submissionContentRepository.findBySubmissionId(sub.getId());
+        if (optContent.isEmpty() || optContent.get().getContent() == null || optContent.get().getContent().isEmpty()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new MessageResponse("Student submission content is empty or not found."));
+        }
+
+        try {
+            GroqService.EvaluationResult result = groqService.evaluateAssignment(
+                    assignment.getTitle(),
+                    assignment.getQuestionContent(),
+                    sub.getFileName(),
+                    optContent.get().getContent()
+            );
+            return ResponseEntity.ok(result);
+        } catch (Exception ex) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(new MessageResponse("AI Evaluation failed: " + ex.getMessage()));
+        }
     }
 
     @GetMapping("/assignments")
@@ -268,6 +398,151 @@ public class FacultyController {
         return ResponseEntity.ok(assignments.stream().map(projectionService::toAssignment).toList());
     }
 
+    @PostMapping("/assignments/{id}/questions")
+    public ResponseEntity<?> uploadQuestions(@PathVariable Long id, @RequestBody AssignmentQuestionsRequest request) {
+        String facultyEmail = getAuthenticatedFacultyEmail();
+        Optional<Faculty> optFaculty = facultyRepository.findByEmailIgnoreCase(facultyEmail);
+        if (optFaculty.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("Access denied."));
+        }
+        Faculty faculty = optFaculty.get();
+
+        Optional<Assignment> optAssignment = assignmentRepository.findById(id);
+        if (optAssignment.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new MessageResponse("Assignment not found."));
+        }
+        Assignment assignment = optAssignment.get();
+
+        Optional<Section> optSection = sectionRepository.findById(assignment.getSectionId());
+        if (optSection.isEmpty() || !faculty.getId().equals(optSection.get().getFacultyId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("You are not authorized to manage assignments for this section."));
+        }
+
+        assignment.setQuestionFileName(request.getQuestionFileName());
+        assignment.setQuestionContent(request.getQuestionContent());
+        assignmentRepository.save(assignment);
+
+        return ResponseEntity.ok(projectionService.toAssignment(assignment));
+    }
+
+    @DeleteMapping("/assignments/{id}/questions")
+    public ResponseEntity<?> deleteQuestions(@PathVariable Long id) {
+        String facultyEmail = getAuthenticatedFacultyEmail();
+        Optional<Faculty> optFaculty = facultyRepository.findByEmailIgnoreCase(facultyEmail);
+        if (optFaculty.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("Access denied."));
+        }
+        Faculty faculty = optFaculty.get();
+
+        Optional<Assignment> optAssignment = assignmentRepository.findById(id);
+        if (optAssignment.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new MessageResponse("Assignment not found."));
+        }
+        Assignment assignment = optAssignment.get();
+
+        Optional<Section> optSection = sectionRepository.findById(assignment.getSectionId());
+        if (optSection.isEmpty() || !faculty.getId().equals(optSection.get().getFacultyId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("You are not authorized to manage assignments for this section."));
+        }
+
+        assignment.setQuestionFileName(null);
+        assignment.setQuestionContent(null);
+        assignmentRepository.save(assignment);
+
+        return ResponseEntity.ok(projectionService.toAssignment(assignment));
+    }
+
+    @DeleteMapping("/assignments/{id}")
+    public ResponseEntity<?> deleteAssignment(@PathVariable Long id) {
+        String facultyEmail = getAuthenticatedFacultyEmail();
+        Optional<Faculty> optFaculty = facultyRepository.findByEmailIgnoreCase(facultyEmail);
+        if (optFaculty.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("Access denied."));
+        }
+        Faculty faculty = optFaculty.get();
+
+        Optional<Assignment> optAssignment = assignmentRepository.findById(id);
+        if (optAssignment.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new MessageResponse("Assignment not found."));
+        }
+        Assignment assignment = optAssignment.get();
+
+        Optional<Section> optSection = sectionRepository.findById(assignment.getSectionId());
+        if (optSection.isEmpty() || !faculty.getId().equals(optSection.get().getFacultyId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("You are not authorized to delete assignments for this section."));
+        }
+
+        // Delete all submissions & submission content for this assignment
+        List<AssignmentSubmission> submissions = submissionRepository.findByAssignmentId(id);
+        for (AssignmentSubmission sub : submissions) {
+            submissionContentRepository.deleteBySubmissionId(sub.getId());
+            submissionRepository.deleteById(sub.getId());
+        }
+
+        // Delete the assignment itself
+        assignmentRepository.deleteById(id);
+
+        return ResponseEntity.ok(new MessageResponse("Assignment deleted successfully."));
+    }
+
+    @PutMapping("/assignments/{id}")
+    public ResponseEntity<?> updateAssignment(@PathVariable Long id, @RequestBody AssignmentUpdateRequest request) {
+        String facultyEmail = getAuthenticatedFacultyEmail();
+        Optional<Faculty> optFaculty = facultyRepository.findByEmailIgnoreCase(facultyEmail);
+        if (optFaculty.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("Access denied."));
+        }
+        Faculty faculty = optFaculty.get();
+
+        Optional<Assignment> optAssignment = assignmentRepository.findById(id);
+        if (optAssignment.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new MessageResponse("Assignment not found."));
+        }
+        Assignment assignment = optAssignment.get();
+
+        Optional<Section> optSection = sectionRepository.findById(assignment.getSectionId());
+        if (optSection.isEmpty() || !faculty.getId().equals(optSection.get().getFacultyId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("You are not authorized to update assignments for this section."));
+        }
+
+        if (request.getTitle() == null || request.getTitle().trim().isEmpty() ||
+            request.getDueDate() == null || request.getDueDate().trim().isEmpty()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new MessageResponse("Title and Due Date are compulsory."));
+        }
+
+        Optional<Course> optCourse = courseRepository.findByCourseCodeIgnoreCase(request.getCourseCode());
+        if (optCourse.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new MessageResponse("Course not found."));
+        }
+
+        Optional<Section> optNewSection = sectionRepository.findByCourseIdAndSectionNameIgnoreCase(
+                optCourse.get().getId(),
+                request.getSection()
+        ).stream().findFirst();
+        if (optNewSection.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new MessageResponse("Section not found for course."));
+        }
+
+        if (!faculty.getId().equals(optNewSection.get().getFacultyId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("You are not authorized to assign assignments to this section."));
+        }
+
+        // Update details
+        assignment.setTitle(request.getTitle());
+        assignment.setSectionId(optNewSection.get().getId());
+        assignment.setDueDate(parseDueDate(request.getDueDate()));
+
+        // Update question file only if a new one was uploaded
+        if (request.getQuestionFileName() != null && !request.getQuestionFileName().trim().isEmpty() &&
+            request.getQuestionContent() != null && !request.getQuestionContent().trim().isEmpty()) {
+            assignment.setQuestionFileName(request.getQuestionFileName());
+            assignment.setQuestionContent(request.getQuestionContent());
+        }
+
+        assignmentRepository.save(assignment);
+        return ResponseEntity.ok(projectionService.toAssignment(assignment));
+    }
+
     @GetMapping("/exam-materials")
     public ResponseEntity<?> getExamMaterials() {
         return ResponseEntity.ok(examMaterialRepository.findAll());
@@ -275,6 +550,25 @@ public class FacultyController {
 
     @PostMapping("/exam-materials")
     public ResponseEntity<?> createExamMaterial(@RequestBody ExamMaterialCreateRequest request) {
+        String facultyEmail = getAuthenticatedFacultyEmail();
+        Optional<Faculty> optFaculty = facultyRepository.findByEmailIgnoreCase(facultyEmail);
+        if (optFaculty.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("Access denied."));
+        }
+        Faculty faculty = optFaculty.get();
+
+        Optional<Course> optCourse = courseRepository.findAll().stream()
+                .filter(c -> c.getCourseCode().equalsIgnoreCase(request.getSubject()) || c.getTitle().equalsIgnoreCase(request.getSubject()))
+                .findFirst();
+        if (optCourse.isPresent()) {
+            List<Section> facultySections = sectionRepository.findByFacultyId(faculty.getId()).stream()
+                    .filter(s -> s.getCourseId().equals(optCourse.get().getId()))
+                    .toList();
+            if (facultySections.isEmpty()) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("You are not authorized to upload exam materials for this subject."));
+            }
+        }
+
         ExamMaterial material = ExamMaterial.builder()
                 .name(request.getName())
                 .subject(request.getSubject())
@@ -393,6 +687,16 @@ public class FacultyController {
         private String courseCode;
         private String dueDate;
         private String section;
+        private String questionFileName;
+        private String questionContent;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class AssignmentQuestionsRequest {
+        private String questionFileName;
+        private String questionContent;
     }
 
     @Data
@@ -420,5 +724,17 @@ public class FacultyController {
         private Long size;
         private String type;
         private String content;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class AssignmentUpdateRequest {
+        private String title;
+        private String courseCode;
+        private String dueDate;
+        private String section;
+        private String questionFileName;
+        private String questionContent;
     }
 }

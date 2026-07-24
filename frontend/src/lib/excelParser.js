@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { isValidEmail, isValidName, passwordMessage, isBlank } from './validation.js';
 
 /**
  * Parses a CSV or Excel file on the client-side.
@@ -163,42 +164,95 @@ export function mapParsedDataToUsers(rows) {
     const name = nameIdx !== -1 ? String(row[nameIdx] || '').trim() : '';
     const email = String(row[emailIdx] || '').trim();
     const password = String(row[passwordIdx] || '').trim();
+    const rawRole = String(row[roleIdx] || '').trim().toLowerCase();
     
-    // Normalize role strings (be highly forgiving: unrecognized non-empty roles default to faculty)
-    let rawRole = String(row[roleIdx] || '').trim().toLowerCase();
+    // Normalize role strings
     let role = '';
     if (rawRole.includes('student') || rawRole.includes('stu')) {
       role = 'student';
     } else if (rawRole.includes('admin') || rawRole.includes('system') || rawRole.includes('manager') || rawRole.includes('sys') || rawRole.includes('mgr')) {
       role = 'admin';
-    } else if (rawRole !== '') {
+    } else if (rawRole.includes('faculty') || rawRole.includes('fac') || rawRole.includes('teacher') || rawRole.includes('prof')) {
       role = 'faculty';
-    }
-
-    // Reject rows missing critical fields
-    if (!email || !password || !role) {
-      continue; // Skip invalid rows silently
+    } else if (rawRole !== '') {
+      role = 'faculty'; // Default fallback
     }
 
     const department = departmentIdx !== -1 ? String(row[departmentIdx] || '').trim() : '';
     const semester = semesterIdx !== -1 ? String(row[semesterIdx] || '').trim() : '';
     const section = sectionIdx !== -1 ? String(row[sectionIdx] || '').trim() : '';
 
+    // Run validations
+    const errors = {};
+    if (isBlank(name)) {
+      errors.name = 'Full Name is required.';
+    } else if (!isValidName(name)) {
+      errors.name = 'Full name must contain letters and spaces only.';
+    }
+
+    if (isBlank(email)) {
+      errors.email = 'Email is required.';
+    } else if (!isValidEmail(email)) {
+      errors.email = 'Please enter a valid email address.';
+    }
+
+    if (isBlank(password)) {
+      errors.password = 'Password is required.';
+    } else {
+      const pwdMsg = passwordMessage(password);
+      if (pwdMsg) {
+        errors.password = pwdMsg;
+      }
+    }
+
+    if (isBlank(rawRole)) {
+      errors.role = 'Role is required.';
+    } else if (!role) {
+      errors.role = 'Role must be student, faculty, or admin.';
+    }
+
+    // Student-specific fields validation
+    if (role === 'student') {
+      if (isBlank(department)) {
+        errors.department_code = 'Department is required.';
+      }
+      if (isBlank(semester)) {
+        errors.semester_term = 'Semester is required.';
+      }
+      if (isBlank(section)) {
+        errors.section_name = 'Section is required.';
+      }
+    }
+
+    const hasErrors = Object.keys(errors).length > 0;
+
     validUsers.push({
       id: `uploaded-${Date.now()}-${i}-${Math.random().toString(36).substr(2, 5)}`,
-      name: name || email.split('@')[0], // Fallback name
+      name: name || (email ? email.split('@')[0] : 'Uploaded User'),
       email,
       password,
-      role,
-      department: department || 'Cryptography',
-      semester: semester || 'VI',
-      section: section || 'A',
+      role: role || rawRole || 'student',
+      department: department || 'N/A',
+      semester: semester || 'N/A',
+      section: section || 'N/A',
+      validationErrors: hasErrors ? errors : null,
     });
   }
 
   if (validUsers.length === 0) {
-    throw new Error('No valid user rows containing email, password, and student/faculty roles were found.');
+    throw new Error('No user rows were found in the uploaded file.');
   }
 
   return validUsers;
+}
+
+export function downloadExcelTemplate() {
+  const headers = ['Name', 'Email', 'Password', 'Role', 'Department', 'Semester', 'Section'];
+  const sampleData = [];
+  
+  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...sampleData]);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Template');
+  
+  XLSX.writeFile(workbook, 'campus_connect_template.xlsx');
 }

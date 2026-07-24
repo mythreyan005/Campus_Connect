@@ -4,19 +4,61 @@ import { PageHeader } from '../../../components/common/PageHeader.jsx'
 import { Button } from '../../../components/common/Button.jsx'
 import { NotificationContext } from '../../../contexts/notificationContext.js'
 import { useAuth } from '../../../hooks/useAuth.js'
+import { useUniversity } from '../../../contexts/UniversityContext.jsx'
 import { getAnnouncements, createAnnouncement, deleteAnnouncement } from '../../../services/announcementService.js'
 import { Loader2, AlertCircle, Trash2 } from 'lucide-react'
 
 export function FacultyAnnouncements() {
   const { addNotification } = useContext(NotificationContext)
-  const { token } = useAuth()
+  const { token, user } = useAuth()
+  const { db } = useUniversity()
   
   const [targetType, setTargetType] = useState('all') // 'all', 'course', 'section', 'student'
-  const [courseCode, setCourseCode] = useState('AI-501')
-  const [sectionName, setSectionName] = useState('A')
+  const [courseCode, setCourseCode] = useState('')
+  const [sectionName, setSectionName] = useState('')
   const [studentTarget, setStudentTarget] = useState('')
   const [title, setTitle] = useState('')
   const [message, setMessage] = useState('')
+
+  const facultyRecord = (db.facultyRecords || []).find(
+    (f) => f.email?.toLowerCase() === user?.email?.toLowerCase()
+  )
+
+  const assignedSections = (db.sectionRecords || []).filter(
+    (sec) => Number(sec.faculty_id) === Number(facultyRecord?.id)
+  )
+
+  const assignedCourses = []
+  const seenCourseIds = new Set()
+  assignedSections.forEach(sec => {
+    if (!seenCourseIds.has(sec.course_id)) {
+      seenCourseIds.add(sec.course_id)
+      const course = (db.courseCatalog || []).find(c => c.id === sec.course_id)
+      if (course) {
+        assignedCourses.push(course)
+      }
+    }
+  })
+
+  // Get sections assigned to the faculty for the currently selected course
+  const selectedCourseObj = assignedCourses.find(c => c.course_code === courseCode)
+  const sectionsForSelectedCourse = selectedCourseObj
+    ? assignedSections.filter(sec => sec.course_id === selectedCourseObj.id)
+    : []
+
+  useEffect(() => {
+    if (assignedCourses.length > 0) {
+      const hasSelected = assignedCourses.some(c => c.course_code === courseCode)
+      if (!hasSelected) {
+        const firstCourse = assignedCourses[0]
+        setCourseCode(firstCourse.course_code)
+        const firstSec = assignedSections.find(s => s.course_id === firstCourse.id)
+        if (firstSec) {
+          setSectionName(firstSec.section_name)
+        }
+      }
+    }
+  }, [assignedCourses, courseCode, assignedSections])
   
   const [pastAnnouncements, setPastAnnouncements] = useState([])
   const [loading, setLoading] = useState(true)
@@ -141,14 +183,27 @@ export function FacultyAnnouncements() {
                   <label className="block text-sm font-semibold text-text mb-1">Course Code</label>
                   <select 
                     value={courseCode}
-                    onChange={(e) => setCourseCode(e.target.value)}
+                    onChange={(e) => {
+                      const code = e.target.value
+                      setCourseCode(code)
+                      const selectedCourseObj = assignedCourses.find(c => c.course_code === code)
+                      const firstSec = selectedCourseObj ? assignedSections.find(s => s.course_id === selectedCourseObj.id) : null
+                      if (firstSec) {
+                        setSectionName(firstSec.section_name)
+                      }
+                    }}
                     className="w-full px-3 py-2 border border-border rounded-md text-sm text-text focus:border-accent"
                     disabled={submitting}
                   >
-                    <option value="AI-501">AI-501 (Artificial Intelligence part- 01)</option>
-                    <option value="ASW-502">ASW-502 (Agile Software)</option>
-                    <option value="DS-503">DS-503 (Data Structures)</option>
-                    <option value="GC-504">GC-504 (Green Computing)</option>
+                    {assignedCourses.length === 0 ? (
+                      <option value="">No courses assigned</option>
+                    ) : (
+                      assignedCourses.map(course => (
+                        <option key={course.id} value={course.course_code}>
+                          {course.course_code} ({course.title})
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
               )}
@@ -162,8 +217,15 @@ export function FacultyAnnouncements() {
                     className="w-full px-3 py-2 border border-border rounded-md text-sm text-text focus:border-accent"
                     disabled={submitting}
                   >
-                    <option value="A">Section A</option>
-                    <option value="B">Section B</option>
+                    {sectionsForSelectedCourse.length === 0 ? (
+                      <option value="">No sections available</option>
+                    ) : (
+                      sectionsForSelectedCourse.map(sec => (
+                        <option key={sec.id} value={sec.section_name}>
+                          Section {sec.section_name}
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
               )}

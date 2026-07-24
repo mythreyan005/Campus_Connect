@@ -11,4 +11,6 @@ public interface UserCredentialsRepository extends JpaRepository<UserCredentials
     Optional<UserCredentials> findByEmail(String email);
     Optional<UserCredentials> findByEmailIgnoreCase(String email);
     Optional<UserCredentials> findByRegistrationNo(String registrationNo);
+    @org.springframework.transaction.annotation.Transactional
+    void deleteByRegistrationNo(String registrationNo);
 }

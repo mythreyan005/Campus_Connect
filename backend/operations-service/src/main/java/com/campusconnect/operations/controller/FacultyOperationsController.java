@@ -33,6 +33,8 @@ public class FacultyOperationsController {
     private final AnnouncementRepository announcementRepository;
     private final CalendarEventRepository calendarEventRepository;
     private final StudyMaterialRepository studyMaterialRepository;
+    private final CourseRepository courseRepository;
+    private final com.campusconnect.operations.service.MongoSequenceService sequenceService;
     private final Path fileStorageLocation;
 
     public FacultyOperationsController(
@@ -43,7 +45,9 @@ public class FacultyOperationsController {
             ScheduleRepository scheduleRepository,
             AnnouncementRepository announcementRepository,
             CalendarEventRepository calendarEventRepository,
-            StudyMaterialRepository studyMaterialRepository
+            StudyMaterialRepository studyMaterialRepository,
+            CourseRepository courseRepository,
+            com.campusconnect.operations.service.MongoSequenceService sequenceService
     ) {
         this.facultyRepository = facultyRepository;
         this.sectionRepository = sectionRepository;
@@ -53,6 +57,8 @@ public class FacultyOperationsController {
         this.announcementRepository = announcementRepository;
         this.calendarEventRepository = calendarEventRepository;
         this.studyMaterialRepository = studyMaterialRepository;
+        this.courseRepository = courseRepository;
+        this.sequenceService = sequenceService;
         this.fileStorageLocation = Paths.get("uploads").toAbsolutePath().normalize();
         try {
             Files.createDirectories(this.fileStorageLocation);
@@ -103,12 +109,7 @@ public class FacultyOperationsController {
                     .count();
         }
 
-        // 3. Pending Marks (enrollments under faculty classes where cia1, cia2, assignment, or endTerm is null)
-        long pendingMarks = enrollments.stream()
-                .filter(e -> e.getCia1() == null || e.getCia2() == null || e.getAssignment() == null || e.getEndTerm() == null)
-                .count();
-
-        // 4. Upcoming Lectures (today's future lectures)
+        // 3. Upcoming Lectures (today's future lectures)
         long upcomingLectures = 0;
         String todayDay = LocalDate.now().getDayOfWeek().name();
         todayDay = todayDay.substring(0, 1).toUpperCase() + todayDay.substring(1).toLowerCase();
@@ -123,7 +124,6 @@ public class FacultyOperationsController {
         List<Map<String, String>> stats = List.of(
                 Map.of("label", "Assigned Classes", "value", String.valueOf(assignedClasses), "note", "Current semester"),
                 Map.of("label", "Total Students", "value", String.valueOf(totalStudents), "note", "Across all sections"),
-                Map.of("label", "Pending Marks", "value", String.valueOf(pendingMarks), "note", "Internal assessments"),
                 Map.of("label", "Upcoming Lectures", "value", String.valueOf(upcomingLectures), "note", "Today")
         );
 
@@ -176,6 +176,7 @@ public class FacultyOperationsController {
         Faculty faculty = getAuthenticatedFaculty();
         schedule.setFacultyId(faculty.getId());
         Schedule saved = scheduleRepository.save(schedule);
+        syncScheduleToTimetable(saved, faculty);
         return ResponseEntity.ok(saved);
     }
 
@@ -212,6 +213,9 @@ public class FacultyOperationsController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("Access Denied."));
         }
 
+        // Delete old timetable entry first (in case day or time slot has changed)
+        deleteTimetableForSchedule(s, faculty);
+
         s.setSubjectName(scheduleDetails.getSubjectName());
         s.setSection(scheduleDetails.getSection());
         s.setDept(scheduleDetails.getDept());
@@ -224,6 +228,7 @@ public class FacultyOperationsController {
         s.setStatus(scheduleDetails.getStatus());
 
         Schedule updated = scheduleRepository.save(s);
+        syncScheduleToTimetable(updated, faculty);
         return ResponseEntity.ok(updated);
     }
 
@@ -238,8 +243,80 @@ public class FacultyOperationsController {
         if (!s.getFacultyId().equals(faculty.getId())) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new MessageResponse("Access Denied."));
         }
+        deleteTimetableForSchedule(s, faculty);
         scheduleRepository.delete(s);
         return ResponseEntity.ok(new MessageResponse("Schedule deleted successfully."));
+    }
+
+    private void deleteTimetableForSchedule(Schedule s, Faculty faculty) {
+        try {
+            Optional<Course> optCourse = courseRepository.findAll().stream()
+                    .filter(c -> c.getTitle().trim().equalsIgnoreCase(s.getSubjectName().trim()))
+                    .findFirst();
+            if (optCourse.isPresent()) {
+                Optional<Section> optSection = sectionRepository.findByFacultyId(faculty.getId()).stream()
+                        .filter(sec -> sec.getCourseId().equals(optCourse.get().getId()))
+                        .filter(sec -> {
+                            if (StringUtils.hasText(s.getSection())) {
+                                return sec.getSectionName().equalsIgnoreCase(s.getSection().trim());
+                            }
+                            return true;
+                        })
+                        .findFirst();
+                if (optSection.isPresent()) {
+                    String timeSlotStr = s.getStartTime() + " - " + s.getEndTime();
+                    timetableRepository.findBySectionId(optSection.get().getId()).stream()
+                            .filter(t -> t.getDayOfWeek().equalsIgnoreCase(s.getLectureDate()) 
+                                    && t.getTimeSlot().equalsIgnoreCase(timeSlotStr))
+                            .findFirst()
+                            .ifPresent(timetableRepository::delete);
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("Warning: failed to delete timetable entry: " + e.getMessage());
+        }
+    }
+
+    private void syncScheduleToTimetable(Schedule s, Faculty faculty) {
+        try {
+            Optional<Course> optCourse = courseRepository.findAll().stream()
+                    .filter(c -> c.getTitle().trim().equalsIgnoreCase(s.getSubjectName().trim()))
+                    .findFirst();
+            if (optCourse.isPresent()) {
+                Optional<Section> optSection = sectionRepository.findByFacultyId(faculty.getId()).stream()
+                        .filter(sec -> sec.getCourseId().equals(optCourse.get().getId()))
+                        .filter(sec -> {
+                            if (StringUtils.hasText(s.getSection())) {
+                                return sec.getSectionName().equalsIgnoreCase(s.getSection().trim());
+                            }
+                            return true;
+                        })
+                        .findFirst();
+                if (optSection.isPresent()) {
+                    Long sectionId = optSection.get().getId();
+                    String timeSlotStr = s.getStartTime() + " - " + s.getEndTime();
+                    Optional<Timetable> optTimetable = timetableRepository.findBySectionId(sectionId).stream()
+                            .filter(t -> t.getDayOfWeek().equalsIgnoreCase(s.getLectureDate()) 
+                                    && t.getTimeSlot().equalsIgnoreCase(timeSlotStr))
+                            .findFirst();
+                    
+                    Timetable timetable;
+                    if (optTimetable.isPresent()) {
+                        timetable = optTimetable.get();
+                    } else {
+                        timetable = new Timetable();
+                        timetable.setId(sequenceService.next("timetable"));
+                        timetable.setSectionId(sectionId);
+                        timetable.setDayOfWeek(s.getLectureDate());
+                        timetable.setTimeSlot(timeSlotStr);
+                    }
+                    timetable.setClassroom(s.getRoomNumber());
+                    timetableRepository.save(timetable);
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("Warning: failed to sync schedule to timetable: " + e.getMessage());
+        }
     }
 
     // ==========================================
@@ -370,7 +447,8 @@ public class FacultyOperationsController {
             @RequestParam(value = "subject", required = false) String subject,
             @RequestParam(value = "description", required = false) String description,
             @RequestParam(value = "courseCode", required = false) String courseCode,
-            @RequestParam(value = "courseName", required = false) String courseName
+            @RequestParam(value = "courseName", required = false) String courseName,
+            @RequestParam(value = "isSyllabus", required = false) Boolean isSyllabus
     ) {
         Faculty faculty;
         try {
@@ -401,6 +479,26 @@ public class FacultyOperationsController {
             String finalCourseName = StringUtils.hasText(courseName) ? courseName : finalSubject;
             String finalDescription = StringUtils.hasText(description) ? description : "Course study material";
 
+            boolean syllabusFlag = isSyllabus != null && isSyllabus;
+
+            if (syllabusFlag) {
+                // Find existing syllabus for this course and delete them
+                List<StudyMaterial> existingSyllabuses = studyMaterialRepository.findByCourseCodeIgnoreCase(finalCourseCode).stream()
+                        .filter(m -> m.getIsSyllabus() != null && m.getIsSyllabus())
+                        .toList();
+                for (StudyMaterial existing : existingSyllabuses) {
+                    try {
+                        String oldUrl = existing.getFileUrl();
+                        String oldUniqueFileName = oldUrl.substring(oldUrl.lastIndexOf("/") + 1);
+                        Path oldFilePath = this.fileStorageLocation.resolve(oldUniqueFileName).normalize();
+                        Files.deleteIfExists(oldFilePath);
+                    } catch (Exception e) {
+                        System.err.println("Warning: failed to delete old syllabus file: " + e.getMessage());
+                    }
+                    studyMaterialRepository.delete(existing);
+                }
+            }
+
             StudyMaterial material = StudyMaterial.builder()
                     .facultyId(faculty.getId())
                     .title(finalTitle)
@@ -414,6 +512,7 @@ public class FacultyOperationsController {
                     .uploadedBy(email)
                     .uploadedAt(LocalDateTime.now())
                     .uploadDate(LocalDateTime.now())
+                    .isSyllabus(syllabusFlag)
                     .build();
 
             StudyMaterial saved = studyMaterialRepository.save(material);

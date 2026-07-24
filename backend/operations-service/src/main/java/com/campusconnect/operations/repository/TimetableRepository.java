@@ -10,4 +10,5 @@ import java.util.List;
 public interface TimetableRepository extends MongoRepository<Timetable, Long> {
     List<Timetable> findBySectionIdInAndDayOfWeek(List<Long> sectionIds, String dayOfWeek);
     List<Timetable> findBySectionId(Long sectionId);
+    List<Timetable> findBySectionIdIn(List<Long> sectionIds);
 }

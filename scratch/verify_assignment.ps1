@@ -2,7 +2,7 @@
 Write-Host "Logging in as faculty..."
 $facBody = @{
     email = "faculty1@campus.edu"
-    password = "FacultyPass123"
+    password = "faculty123"
 } | ConvertTo-Json
 
 $facRes = Invoke-RestMethod -Uri "http://localhost:8081/api/auth/login" -Method Post -Body $facBody -ContentType "application/json"
@@ -12,10 +12,12 @@ Write-Host "Faculty Token: $facToken"
 # 2. Create assignment as faculty
 Write-Host "Creating assignment as faculty..."
 $asmBody = @{
-    title = "Test CRY-501 Homework"
-    courseCode = "CRY-501"
+    title = "Test ASW-502 Homework"
+    courseCode = "ASW-502"
     dueDate = "2026-06-12"
     section = "A"
+    questionFileName = "test_questions.pdf"
+    questionContent = "data:application/pdf;base64,JVBERi0xLjQKJcFSna8KMSAwIG9iago8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgMiAwIFIKPj4KZW5kb2JqCjIgMCBvYmoKPDwKL1R5cGUgL1BhZ2VzCi9LaWRzIFszIDAgUl0KL0NvdW50IDEKPj4KZW5kb2JqCjMgMCBvYmoKPDwKL1R5cGUgL1BhZ2UKL1BhcmVudCAyIDAgUgovTWVkaWFCb3ggWzAgMCA1OTUgODQyXQovQ29udGVudHMgNCAwIFIKPj4KZW5kb2JqCjQgMCBvYmoKPDwKL0xlbmd0aCA4NQo+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDUwIDcwMCBUZCAoU2FtcGxlIEFzc2lnbm1lbnQgUXVlc3Rpb25zKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCnhyZWYKMCA1CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNyAwMDAwMCBuIAowMDAwMDAwMDcwIDAwMDAwIG4gCjAwMDAwMDAxMjAgMDAwMDAgbiAKMDAwMDAwMDIxMiAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9TaXplIDUKL1Jvb3QgMSAwIFIKPj4Kc3RhcnR4cmVmCjM0NwolJUVPRg=="
 } | ConvertTo-Json
 
 $headers = @{
@@ -28,8 +30,8 @@ Write-Host "Assignment Created: $($asmRes | ConvertTo-Json -Depth 5)"
 # 3. Login as student to get token
 Write-Host "Logging in as student1..."
 $stdBody = @{
-    email = "student1@campus.edu"
-    password = "StudentPass123"
+    email = "student1@campus"
+    password = "student123"
 } | ConvertTo-Json
 
 $stdRes = Invoke-RestMethod -Uri "http://localhost:8081/api/auth/login" -Method Post -Body $stdBody -ContentType "application/json"
@@ -46,7 +48,7 @@ $stdAsmRes = Invoke-RestMethod -Uri "http://localhost:8082/api/operations/studen
 Write-Host "Student Assignments response: $($stdAsmRes | ConvertTo-Json -Depth 5)"
 
 # Find the test assignment
-$found = $stdAsmRes | Where-Object { $_.title -eq "Test CRY-501 Homework" }
+$found = $stdAsmRes | Where-Object { $_.title -eq "Test ASW-502 Homework" }
 if ($found) {
     Write-Host "SUCCESS: Found the assignment in student view!" -ForegroundColor Green
     Write-Host "Assignment Section ID: $($found.sectionId)"

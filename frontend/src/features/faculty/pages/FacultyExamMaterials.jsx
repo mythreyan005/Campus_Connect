@@ -5,6 +5,7 @@ import { Card } from '../../../components/common/Card.jsx'
 import { PageHeader } from '../../../components/common/PageHeader.jsx'
 import { cn } from '../../../lib/utils.js'
 import { useUniversity } from '../../../contexts/UniversityContext.jsx'
+import { FILE_LIMITS, FILE_TYPES, validateFile } from '../../../lib/validation.js'
 
 const subjects = [
   'Cryptography',
@@ -78,6 +79,15 @@ export function FacultyExamMaterials() {
     let savedCount = 0
     for (const file of selectedFiles) {
       try {
+        const fileError = validateFile(file, {
+          label: file.name,
+          extensions: FILE_TYPES.examMaterial,
+          maxSizeBytes: FILE_LIMITS.examMaterial,
+        })
+        if (fileError) {
+          showToastMsg(fileError, 'error')
+          continue
+        }
         const base64Data = await readFileAsBase64(file);
         const saved = await uploadExamMaterial({
           name: file.name,
@@ -159,6 +169,7 @@ export function FacultyExamMaterials() {
               ref={inputRef}
               type="file"
               multiple
+              accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.jpg,.jpeg,.png"
               className="sr-only"
               onChange={handleUploadChange}
               aria-label="Upload exam materials"
@@ -184,7 +195,7 @@ export function FacultyExamMaterials() {
               <UploadCloud className="mb-3 h-10 w-10 text-accent" aria-hidden="true" />
               <span className="text-base font-semibold text-brand">Choose files</span>
               <span className="mt-2 text-sm leading-6">Drop files here or click to upload</span>
-              <span className="mt-1 text-xs uppercase tracking-wider text-text-muted">Any file type allowed</span>
+              <span className="mt-1 text-xs uppercase tracking-wider text-text-muted">PDF, Office, spreadsheet, JPG, or PNG</span>
             </button>
           </div>
         </Card>

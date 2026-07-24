@@ -103,7 +103,7 @@ function run() {
 
       // Get Faculty token and trigger update
       try {
-        facultyToken = await login('faculty1@campus.edu', 'FacultyPass123');
+        facultyToken = await login('faculty1@campus.edu', 'faculty123');
         await triggerGradeUpdate(facultyToken);
       } catch (err) {
         console.error('Error in login/update:', err);

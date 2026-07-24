@@ -1,12 +1,10 @@
-import { useState, useEffect } from 'react'
 import { Card } from '../../../components/common/Card.jsx'
 import { PageHeader } from '../../../components/common/PageHeader.jsx'
-import { FileText, Download, BellRing } from 'lucide-react'
+import { FileText, Download } from 'lucide-react'
 import { useUniversity } from '../../../contexts/UniversityContext.jsx'
 
 export function StudentExamMaterials() {
   const { db } = useUniversity()
-  const [showToast, setShowToast] = useState(false);
 
   const dbMaterials = (db.examMaterials || []).map(m => ({
     id: String(m.id),
@@ -24,12 +22,6 @@ export function StudentExamMaterials() {
   }));
 
   const materials = dbMaterials;
-
-  useEffect(() => {
-    if (dbMaterials.length > 0) {
-      setShowToast(true);
-    }
-  }, [db.examMaterials]);
 
   const handleDownload = (fileName, base64Content) => {
     let url;
@@ -51,21 +43,6 @@ export function StudentExamMaterials() {
         description="Access note packages, model papers, important question banks, and notes shared by your professors."
       />
 
-      {showToast && (
-        <div className="mb-5 flex items-center justify-between gap-4 rounded-lg border border-[#486b5b]/30 bg-[#486b5b]/5 px-4 py-3 text-sm text-[#486b5b]">
-          <div className="flex items-center gap-2">
-            <BellRing className="h-4 w-4 shrink-0 text-[#486b5b]" />
-            <span className="font-semibold">Exam page updated:</span> New question papers and revision notes have been posted.
-          </div>
-          <button 
-            onClick={() => setShowToast(false)} 
-            className="text-xs font-bold hover:underline"
-          >
-            Acknowledge
-          </button>
-        </div>
-      )}
-
       <Card>
         <div className="flex flex-col gap-2 border-b border-border pb-4 mb-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -78,7 +55,7 @@ export function StudentExamMaterials() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+          <table className="w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-y border-border bg-surface-muted text-xs uppercase tracking-wide text-brand">
                 <th className="px-3 py-3 font-bold">Material Title</th>

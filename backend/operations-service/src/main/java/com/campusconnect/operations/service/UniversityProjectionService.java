@@ -158,7 +158,9 @@ public class UniversityProjectionService {
                 faculty != null ? faculty.getEmail() : "",
                 assignment.getCreatedByFacultyId(),
                 assignment.getCreatedAt(),
-                assignment.getUpdatedAt()
+                assignment.getUpdatedAt(),
+                assignment.getQuestionFileName(),
+                assignment.getQuestionContent()
         );
     }
 
@@ -170,7 +172,8 @@ public class UniversityProjectionService {
         if (submission.isEmpty()) {
             return new AssignmentWithSubmissionResponse(
                     base.id(), base.title(), base.sectionId(), base.courseCode(), base.dueDate(), base.section(),
-                    base.createdBy(), base.createdByFacultyId(), null, "Pending", null, null, null, null, null
+                    base.createdBy(), base.createdByFacultyId(), null, "Pending", null, null, null, null, null,
+                    base.questionFileName(), base.questionContent()
             );
         }
 
@@ -190,7 +193,9 @@ public class UniversityProjectionService {
                 sub.getSubmittedAt() != null ? sub.getSubmittedAt().format(DISPLAY_TIMESTAMP) : null,
                 sub.getMarks(),
                 sub.getFeedback(),
-                sub.getContent()
+                sub.getContent(),
+                base.questionFileName(),
+                base.questionContent()
         );
     }
 
@@ -298,7 +303,9 @@ public class UniversityProjectionService {
             String createdBy,
             Long createdByFacultyId,
             java.time.LocalDateTime createdAt,
-            java.time.LocalDateTime updatedAt
+            java.time.LocalDateTime updatedAt,
+            String questionFileName,
+            String questionContent
     ) {
     }
 
@@ -317,7 +324,9 @@ public class UniversityProjectionService {
             String submittedAt,
             Integer marks,
             String feedback,
-            String content
+            String content,
+            String questionFileName,
+            String questionContent
     ) {
     }
 }

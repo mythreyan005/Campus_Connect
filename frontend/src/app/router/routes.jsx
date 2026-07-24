@@ -25,14 +25,13 @@ import { FacultyProfile } from '../../features/faculty/pages/FacultyProfile.jsx'
 import { FacultyViewProfile } from '../../features/faculty/pages/FacultyViewProfile.jsx'
 import { FacultyClasses } from '../../features/faculty/pages/FacultyClasses.jsx'
 import { FacultySchedule } from '../../features/faculty/pages/FacultySchedule.jsx'
-import { AdminDashboard } from '../../features/admin/pages/AdminDashboard.jsx'
+
 import { AdminProfile } from '../../features/admin/pages/AdminProfile.jsx'
 import { AdminViewProfile } from '../../features/admin/pages/AdminViewProfile.jsx'
 import { CourseManagement } from '../../features/admin/pages/CourseManagement.jsx'
 import { CreateUserRecord } from '../../features/admin/pages/CreateUserRecord.jsx'
 import { DepartmentManagement } from '../../features/admin/pages/DepartmentManagement.jsx'
-import { StudentManagement } from '../../features/admin/pages/StudentManagement.jsx'
-import { FacultyManagement } from '../../features/admin/pages/FacultyManagement.jsx'
+import { UserManagement } from '../../features/admin/pages/UserManagement.jsx'
 import { AdminStudentDetail } from '../../features/admin/pages/AdminStudentDetail.jsx'
 import { FacultyReportIssue } from '../../features/faculty/pages/FacultyReportIssue.jsx'
 import { FacultyReports } from '../../features/admin/pages/FacultyReports.jsx'
@@ -96,6 +95,7 @@ export const router = createBrowserRouter([
       { path: 'calendar', element: <AcademicCalendar /> },
       { path: 'messages', element: <ChatPage /> },
       { path: 'report-issue', element: <FacultyReportIssue /> },
+      { path: 'notifications', element: <NotificationsPage /> },
       { path: 'profile', element: <FacultyViewProfile /> },
       { path: 'profile/edit', element: <FacultyProfile /> },
     ],
@@ -104,14 +104,14 @@ export const router = createBrowserRouter([
     path: 'admin',
     element: <DashboardRoute role={ROLES.admin} />,
     children: [
-      { index: true, element: <AdminDashboard /> },
-      { path: 'students', element: <StudentManagement /> },
+      { index: true, element: <Navigate replace to="users" /> },
+      { path: 'users', element: <UserManagement /> },
       { path: 'students/:id', element: <AdminStudentDetail /> },
-      { path: 'faculty', element: <FacultyManagement /> },
       { path: 'departments', element: <DepartmentManagement /> },
       { path: 'courses', element: <CourseManagement /> },
       { path: 'calendar', element: <AcademicCalendar /> },
       { path: 'reports', element: <FacultyReports /> },
+      { path: 'notifications', element: <NotificationsPage /> },
       { path: 'profile', element: <AdminViewProfile /> },
       { path: 'profile/edit', element: <AdminProfile /> },
     ],

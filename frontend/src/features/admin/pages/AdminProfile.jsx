@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Button } from '../../../components/common/Button.jsx'
 import { Card } from '../../../components/common/Card.jsx'
@@ -5,25 +6,49 @@ import { PageHeader } from '../../../components/common/PageHeader.jsx'
 import { authFieldClassName } from '../../auth/components/AuthPageLayout.jsx'
 import { useAuth } from '../../../hooks/useAuth.js'
 import { defaultAdminProfile } from '../../../lib/adminProfile.js'
+import { validateProfileFields } from '../../../lib/validation.js'
 
 export function AdminProfile() {
   const { user, updateProfile } = useAuth()
   const navigate = useNavigate()
+  const [error, setError] = useState('')
   const profile = { ...defaultAdminProfile, ...user?.profile }
 
   function handleSubmit(event) {
     event.preventDefault()
+    setError('')
     const formData = new FormData(event.currentTarget)
 
+    const name = String(formData.get('name') || '').trim()
+    const email = String(formData.get('email') || '').trim()
+    const phone = String(formData.get('phone') || '').trim()
+    const employeeId = String(formData.get('employeeId') || '').trim()
+    const department = String(formData.get('department') || '').trim()
+    const office = String(formData.get('office') || '').trim()
+
+    const validationMessage = validateProfileFields({
+      name,
+      email,
+      phone,
+      code: employeeId,
+      codeLabel: 'Employee ID',
+      department,
+      address: office,
+    })
+    if (validationMessage) {
+      setError(validationMessage)
+      return
+    }
+
     updateProfile({
-      name: String(formData.get('name') || '').trim(),
-      email: String(formData.get('email') || '').trim(),
+      name,
+      email,
       profile: {
-        employeeId: String(formData.get('employeeId') || '').trim(),
-        department: String(formData.get('department') || '').trim(),
+        employeeId,
+        department,
         designation: String(formData.get('designation') || '').trim(),
-        phone: String(formData.get('phone') || '').trim(),
-        office: String(formData.get('office') || '').trim(),
+        phone,
+        office,
       },
     })
 
@@ -43,6 +68,11 @@ export function AdminProfile() {
 
       <Card className="max-w-3xl bg-surface">
         <form className="space-y-6" onSubmit={handleSubmit}>
+          {error ? (
+            <div className="rounded-md border border-error/45 bg-error/10 px-4 py-3 text-sm font-semibold text-[#8B3A2A]" role="alert">
+              {error}
+            </div>
+          ) : null}
           <fieldset className="space-y-4">
             <legend className="text-xs font-bold uppercase tracking-[0.16em] text-text-muted">Personal details</legend>
 

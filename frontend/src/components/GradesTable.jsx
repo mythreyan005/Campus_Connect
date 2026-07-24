@@ -6,7 +6,7 @@ export function GradesTable({ courses }) {
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+      <table className="w-full border-collapse text-left text-sm">
         <thead>
           <tr className="border-y border-border bg-surface-muted text-xs uppercase tracking-wide text-brand">
             <th className="px-4 py-3 font-bold">Course Title</th>

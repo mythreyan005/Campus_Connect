@@ -30,3 +30,13 @@ export const deleteMaterial = async (id, token) => {
   })
   return response.data
 }
+
+export const getFacultyMaterials = async (token) => {
+  const response = await axios.get(API_URL, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  })
+  return response.data
+}
+

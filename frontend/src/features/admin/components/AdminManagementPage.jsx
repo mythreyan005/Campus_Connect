@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useMemo, useState, useEffect } from 'react'
+import { useNavigate, useLocation } from 'react-router'
 import { Button } from '../../../components/common/Button.jsx'
 import { Card } from '../../../components/common/Card.jsx'
 import { PageHeader } from '../../../components/common/PageHeader.jsx'
-import { parseExcelOrCSV, mapParsedDataToUsers } from '../../../lib/excelParser.js'
+import { parseExcelOrCSV, mapParsedDataToUsers, downloadExcelTemplate } from '../../../lib/excelParser.js'
 import { useUniversity } from '../../../contexts/UniversityContext.jsx'
+import { FILE_LIMITS, FILE_TYPES, validateAdminRecord, validateFile } from '../../../lib/validation.js'
+import { cn } from '../../../lib/utils.js'
 
 const fieldClassName =
   'mt-1 w-full rounded-md border border-border bg-white px-3 py-2 text-sm text-text outline-none transition focus:border-accent'
@@ -35,7 +37,7 @@ function getStatusTone(value) {
     return 'warning'
   }
 
-  if (normalized.includes('inactive') || normalized.includes('blocked')) {
+  if (normalized.includes('inactive') || normalized.includes('blocked') || normalized.includes('not saved')) {
     return 'danger'
   }
 
@@ -86,7 +88,7 @@ function ConfirmModal({ recordLabel, onCancel, onConfirm }) {
   )
 }
 
-function AdminRecordForm({ fields, formPanelVariant, formState, mode, onCancel, onChange, onSubmit }) {
+function AdminRecordForm({ errors = {}, fields, formPanelVariant, formState, mode, onCancel, onChange, onSubmit }) {
   const isWide = formPanelVariant === 'wide'
   const formFieldClassName = isWide
     ? 'mt-2 h-11 w-full rounded-md border border-border bg-white px-3 text-sm text-text outline-none transition focus:border-accent'
@@ -117,14 +119,15 @@ function AdminRecordForm({ fields, formPanelVariant, formState, mode, onCancel, 
               <span className="text-sm font-semibold text-text">{field.label}</span>
               {field.type === 'select' ? (
                 <select
-                  className={formFieldClassName}
+                  aria-invalid={Boolean(errors[field.name])}
+                  className={`${formFieldClassName} ${errors[field.name] ? 'border-error focus:border-error' : ''}`}
                   id={fieldId}
                   name={field.name}
                   onChange={onChange}
                   required={field.required}
                   value={value}
                 >
-                  <option value="">Select</option>
+                  <option value="" disabled hidden>Select</option>
                   {field.options.map((option) => (
                     <option key={option} value={option}>
                       {option}
@@ -133,7 +136,8 @@ function AdminRecordForm({ fields, formPanelVariant, formState, mode, onCancel, 
                 </select>
               ) : field.type === 'textarea' ? (
                 <textarea
-                  className={`${formFieldClassName} min-h-24 resize-y py-2`}
+                  aria-invalid={Boolean(errors[field.name])}
+                  className={`${formFieldClassName} min-h-24 resize-y py-2 ${errors[field.name] ? 'border-error focus:border-error' : ''}`}
                   id={fieldId}
                   name={field.name}
                   onChange={onChange}
@@ -142,7 +146,8 @@ function AdminRecordForm({ fields, formPanelVariant, formState, mode, onCancel, 
                 />
               ) : (
                 <input
-                  className={formFieldClassName}
+                  aria-invalid={Boolean(errors[field.name])}
+                  className={`${formFieldClassName} ${errors[field.name] ? 'border-error focus:border-error' : ''}`}
                   id={fieldId}
                   name={field.name}
                   onChange={onChange}
@@ -151,6 +156,9 @@ function AdminRecordForm({ fields, formPanelVariant, formState, mode, onCancel, 
                   value={value}
                 />
               )}
+              {errors[field.name] ? (
+                <span className="mt-1 block text-xs font-semibold text-error">{errors[field.name]}</span>
+              ) : null}
             </label>
           )
         })}
@@ -166,51 +174,137 @@ function AdminRecordForm({ fields, formPanelVariant, formState, mode, onCancel, 
   )
 }
 
-function AdminRecordTable({ columns, getRecordLabel, onDelete, onEdit, records, onViewDetails }) {
+function AdminRecordTable({ columns, getRecordLabel, onDelete, onEdit, records, onViewDetails, onManageCourses }) {
+  const [currentPage, setCurrentPage] = useState(1)
+  const pageSize = 5
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [records.length])
+
+  const totalRecords = records.length
+  const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize))
+  const startIndex = (currentPage - 1) * pageSize
+  const paginatedRecords = records.slice(startIndex, startIndex + pageSize)
+
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[760px] border-collapse text-left text-sm">
-        <thead>
-          <tr className="border-y border-border bg-surface-muted text-xs uppercase tracking-wide text-brand">
-            {columns.map((column) => (
-              <th className="px-3 py-3 font-bold" key={column.key}>
-                {column.label}
-              </th>
-            ))}
-            <th className="px-3 py-3 text-right font-bold">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {records.map((record) => (
-            <tr className="border-b border-border bg-white hover:bg-brand-light" key={record.id}>
-              {columns.map((column) => {
-                const value = record[column.key]
-                return (
-                  <td className="px-3 py-3 align-top text-text" key={column.key}>
-                    {column.isStatus ? <StatusBadge tone={getStatusTone(value)}>{value}</StatusBadge> : column.render?.(record) || value}
-                  </td>
-                )
-              })}
-              <td className="px-3 py-3 text-right">
-                <div className="flex justify-end items-center gap-2">
-                  {record.role?.toLowerCase() === 'student' && onViewDetails && (
-                    <Button className="min-h-9 px-3 bg-[#486B5B] hover:bg-[#3d5a4c] text-white cursor-pointer" onClick={() => onViewDetails(record)} type="button">
-                      View other details
-                    </Button>
-                  )}
-                  <Button className="min-h-9 px-3 cursor-pointer" onClick={() => onEdit(record)} type="button" variant="primary">
-                    Edit
-                  </Button>
-                  <Button className="min-h-9 px-3 text-error cursor-pointer" onClick={() => onDelete(record)} type="button" variant="ghost">
-                    Delete
-                  </Button>
-                </div>
-                <span className="sr-only">{getRecordLabel(record)}</span>
-              </td>
+    <div className="space-y-4">
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-left text-sm">
+          <thead>
+            <tr className="border-y border-border bg-surface-muted text-xs uppercase tracking-wide text-brand">
+              {columns.map((column) => (
+                <th className="px-3 py-3 font-bold" key={column.key}>
+                  {column.label}
+                </th>
+              ))}
+              <th className="px-3 py-3 text-right font-bold">Actions</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {paginatedRecords.map((record) => {
+              const hasErrors = !!record.validationErrors
+              return (
+                <tr
+                  className="border-b border-border bg-white transition-colors hover:bg-brand-light"
+                  key={record.id}
+                >
+                  {columns.map((column) => {
+                    const value = record[column.key]
+                    const errorMsg = record.validationErrors?.[column.key]
+                    return (
+                      <td className={`px-3 py-3 align-top text-text ${errorMsg ? 'text-error font-semibold' : ''}`} key={column.key}>
+                        {column.isStatus ? <StatusBadge tone={getStatusTone(value)}>{value}</StatusBadge> : column.render?.(record) || value}
+                        {errorMsg && (
+                          <p className="text-xs text-error font-semibold mt-1">
+                            {errorMsg}
+                          </p>
+                        )}
+                      </td>
+                    )
+                  })}
+                  <td className="px-3 py-3 text-right">
+                    <div className="flex justify-end items-center gap-2">
+
+                      {onManageCourses && (
+                        <Button className="min-h-9 px-3 bg-accent hover:bg-accent/90 text-brand font-bold cursor-pointer" onClick={() => onManageCourses(record)} type="button">
+                          Manage Courses
+                        </Button>
+                      )}
+                      <Button className="min-h-9 px-3 cursor-pointer" onClick={() => onEdit(record)} type="button" variant="primary">
+                        Edit
+                      </Button>
+                      <Button className="min-h-9 px-3 text-error cursor-pointer" onClick={() => onDelete(record)} type="button" variant="ghost">
+                        Delete
+                      </Button>
+                    </div>
+                    <span className="sr-only">{getRecordLabel(record)}</span>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {totalPages > 1 && (
+        <div className="flex flex-col items-center justify-between gap-4 border-t border-border px-1 py-4 sm:flex-row text-xs font-semibold text-text-muted">
+          <div>
+            Showing <span className="font-bold text-brand">{startIndex + 1}</span> to{' '}
+            <span className="font-bold text-brand">{Math.min(startIndex + pageSize, totalRecords)}</span> of{' '}
+            <span className="font-bold text-brand">{totalRecords}</span> records
+          </div>
+          <div className="flex flex-wrap items-center gap-1">
+            <Button
+              variant="secondary"
+              className="px-3 py-1 min-h-8 cursor-pointer text-xs disabled:opacity-40 disabled:cursor-not-allowed"
+              onClick={() => setCurrentPage(1)}
+              disabled={currentPage === 1}
+            >
+              First
+            </Button>
+            <Button
+              variant="secondary"
+              className="px-3 py-1 min-h-8 cursor-pointer text-xs disabled:opacity-40 disabled:cursor-not-allowed"
+              onClick={() => setCurrentPage(currentPage - 1)}
+              disabled={currentPage === 1}
+            >
+              Prev
+            </Button>
+            
+            {Array.from({ length: totalPages }).map((_, idx) => {
+              const pageNum = idx + 1
+              return (
+                <Button
+                  key={pageNum}
+                  variant={currentPage === pageNum ? 'primary' : 'secondary'}
+                  className="w-8 h-8 p-0 min-h-8 min-w-8 cursor-pointer text-xs font-bold"
+                  onClick={() => setCurrentPage(pageNum)}
+                >
+                  {pageNum}
+                </Button>
+              )
+            })}
+            
+            <Button
+              variant="secondary"
+              className="px-3 py-1 min-h-8 cursor-pointer text-xs disabled:opacity-40 disabled:cursor-not-allowed"
+              onClick={() => setCurrentPage(currentPage + 1)}
+              disabled={currentPage === totalPages}
+            >
+              Next
+            </Button>
+            <Button
+              variant="secondary"
+              className="px-3 py-1 min-h-8 cursor-pointer text-xs disabled:opacity-40 disabled:cursor-not-allowed"
+              onClick={() => setCurrentPage(totalPages)}
+              disabled={currentPage === totalPages}
+            >
+              Last
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -230,20 +324,109 @@ export function AdminManagementPage({
   onDelete: externalOnDelete,
   searchKeys,
   title,
+  onManageCourses,
+  hideHeader = false,
 })
 {
-  const { addStudent, deleteStudent, resetDatabase, updateProfile } = useUniversity()
+  const { db, addStudent, deleteStudent, resetDatabase, updateProfile } = useUniversity()
   const navigate = useNavigate()
+  const location = useLocation()
 
   const isStudentMgmt = title === 'Student Management';
   const isFacultyMgmt = title === 'Faculty Management';
   const isUserMgmt = title === 'User Management' || isStudentMgmt || isFacultyMgmt;
+
+  // Determine the actual default record (autofill if navigating from access request notification)
+  const defaultRecord = useMemo(() => {
+    if (isStudentMgmt && location.state?.autofillStudent) {
+      const autofill = location.state.autofillStudent;
+      const matchedDept = db.departmentRecords?.find(d => d.name === autofill.department || d.code === autofill.department);
+      const deptCode = matchedDept ? matchedDept.code : '';
+      const term = String(autofill.semester || '').replace('Semester ', '').trim();
+      const sec = String(autofill.section || '').replace('Sec ', '').trim();
+
+      return {
+        reg_no: autofill.regNo || '',
+        name: autofill.name || '',
+        email: autofill.email || '',
+        phone: autofill.phone || '',
+        address: autofill.address || '',
+        department_code: deptCode,
+        semester_term: term,
+        section_name: sec,
+        username: autofill.email ? autofill.email.split('@')[0] : '',
+        authStatus: 'Active',
+      };
+    }
+    return emptyRecord;
+  }, [isStudentMgmt, location.state, emptyRecord, db.departmentRecords])
+
+  useEffect(() => {
+    if (isStudentMgmt && location.state?.autofillStudent) {
+      const autofill = location.state.autofillStudent;
+      const matchedDept = db.departmentRecords?.find(d => d.name === autofill.department || d.code === autofill.department);
+      const deptCode = matchedDept ? matchedDept.code : '';
+      const term = String(autofill.semester || '').replace('Semester ', '').trim();
+      const sec = String(autofill.section || '').replace('Sec ', '').trim();
+
+      setFormState({
+        reg_no: autofill.regNo || '',
+        name: autofill.name || '',
+        email: autofill.email || '',
+        phone: autofill.phone || '',
+        address: autofill.address || '',
+        department_code: deptCode,
+        semester_term: term,
+        section_name: sec,
+        username: autofill.email ? autofill.email.split('@')[0] : '',
+        authStatus: 'Active',
+      });
+      setMode('create');
+
+      // Clear location state so that future updates/resets don't reload autofill data
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [isStudentMgmt, location.state, db.departmentRecords, location.pathname, navigate]);
 
   const isExternal = externalRecords !== undefined;
 
   const handleViewDetails = (record) => {
     navigate(`/admin/students/${record.email}`)
   }
+
+  const [uploadedRecords, setUploadedRecords] = useState(() => {
+    if (!isUserMgmt) return []
+    const raw = localStorage.getItem('uploaded_users')
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed)) {
+          return parsed.map((u) => {
+            const emailPrefix = u.email ? u.email.split('@')[0] : 'user'
+            const idVal = u.reg_no || u.employee_id || u.id || `uploaded-${u.email}`
+            return {
+              id: idVal,
+              name: u.name || 'User',
+              email: u.email,
+              role: String(u.role).charAt(0).toUpperCase() + String(u.role).slice(1).toLowerCase(),
+              department_code: u.department || u.department_code || 'N/A',
+              semester_term: u.semester || u.semester_term || 'N/A',
+              section_name: u.section || u.section_name || 'N/A',
+              reg_no: u.reg_no || idVal,
+              employee_id: u.employee_id || idVal,
+              username: emailPrefix,
+              authStatus: u.validationErrors ? 'Not Saved' : 'Active',
+              designation: u.designation || 'Professor',
+              validationErrors: u.validationErrors,
+            }
+          })
+        }
+      } catch (e) {
+        console.error('Error loading uploaded users initially:', e)
+      }
+    }
+    return []
+  })
 
   const [localRecords, setLocalRecords] = useState(() => {
     if (isExternal) return []
@@ -254,17 +437,25 @@ export function AdminManagementPage({
         try {
           const parsed = JSON.parse(uploadedUsersRaw)
           if (Array.isArray(parsed) && parsed.length > 0) {
-            allRecords = parsed.map((u) => ({
-              id: u.id || `uploaded-${u.email}`,
-              name: u.name || 'User',
-              email: u.email,
-              role: String(u.role).charAt(0).toUpperCase() + String(u.role).slice(1).toLowerCase(),
-              department: u.department || 'N/A',
-              semester: u.semester || 'N/A',
-              section: u.section || 'N/A',
-              username: u.email,
-              authStatus: 'Active',
-            }))
+            allRecords = parsed.map((u) => {
+              const emailPrefix = u.email ? u.email.split('@')[0] : 'user'
+              const idVal = u.reg_no || u.employee_id || u.id || `uploaded-${u.email}`
+              return {
+                id: idVal,
+                name: u.name || 'User',
+                email: u.email,
+                role: String(u.role).charAt(0).toUpperCase() + String(u.role).slice(1).toLowerCase(),
+                department_code: u.department || u.department_code || 'N/A',
+                semester_term: u.semester || u.semester_term || 'N/A',
+                section_name: u.section || u.section_name || 'N/A',
+                reg_no: u.reg_no || idVal,
+                employee_id: u.employee_id || idVal,
+                username: emailPrefix,
+                authStatus: u.validationErrors ? 'Not Saved' : 'Active',
+                designation: u.designation || 'Professor',
+                validationErrors: u.validationErrors,
+              }
+            })
           }
         } catch (e) {
           console.error('Error loading uploaded users initially:', e)
@@ -281,16 +472,65 @@ export function AdminManagementPage({
     return allRecords
   })
 
-  const records = isExternal ? externalRecords : localRecords;
+  const records = useMemo(() => {
+    const base = isExternal ? externalRecords : localRecords;
+    if (!isUserMgmt) return base;
+
+    let roleFiltered = uploadedRecords;
+    if (isStudentMgmt) {
+      roleFiltered = uploadedRecords.filter((r) => String(r.role).toLowerCase() === 'student')
+    } else if (isFacultyMgmt) {
+      roleFiltered = uploadedRecords.filter((r) => String(r.role).toLowerCase() === 'faculty')
+    }
+
+    const baseEmails = new Set(base.map(r => String(r.email || '').trim().toLowerCase()));
+    const extra = roleFiltered.filter(r => {
+      const email = String(r.email || '').trim().toLowerCase();
+      return r.validationErrors || !baseEmails.has(email);
+    });
+
+    let resultRecords = [...extra, ...base];
+    
+    const validDepartments = db.departmentRecords ? db.departmentRecords.map(d => d.code.toLowerCase()) : []
+    const validSemesters = db.semesterRecords ? db.semesterRecords.map(s => s.term.toLowerCase()) : []
+    const validSections = db.sectionRecords ? db.sectionRecords.map(s => s.section_name.toLowerCase()) : []
+
+    resultRecords = resultRecords.map(u => {
+      if (String(u.id).startsWith('uploaded-') && String(u.role).toLowerCase() === 'student') {
+        const d = String(u.department_code || '').toLowerCase()
+        const s = String(u.semester_term || '').toLowerCase()
+        const sec = String(u.section_name || '').toLowerCase()
+        
+        let dbErrors = {}
+        if (d && d !== 'n/a' && validDepartments.length > 0 && !validDepartments.includes(d)) dbErrors.department_code = "Not in database."
+        if (s && s !== 'n/a' && validSemesters.length > 0 && !validSemesters.includes(s)) dbErrors.semester_term = "Not in database."
+        if (sec && sec !== 'n/a' && validSections.length > 0 && !validSections.includes(sec)) dbErrors.section_name = "Not in database."
+        
+        if (Object.keys(dbErrors).length > 0) {
+          const newErrors = { ...(u.validationErrors || {}), ...dbErrors }
+          return {
+            ...u,
+            validationErrors: newErrors,
+            authStatus: 'Not Saved'
+          }
+        }
+      }
+      return u
+    })
+
+    return resultRecords;
+  }, [isExternal, externalRecords, localRecords, uploadedRecords, isUserMgmt, isStudentMgmt, isFacultyMgmt, db.departmentRecords, db.semesterRecords, db.sectionRecords]);
+
   const setRecords = isExternal ? () => {} : setLocalRecords;
 
-  const [formState, setFormState] = useState(emptyRecord)
+  const [formState, setFormState] = useState(defaultRecord)
   const [mode, setMode] = useState('create')
   const [query, setQuery] = useState('')
   const [activeFilter, setActiveFilter] = useState('All')
   const [pendingDelete, setPendingDelete] = useState(null)
   const [showClearAllConfirm, setShowClearAllConfirm] = useState(false)
   const [notification, setNotification] = useState(null)
+  const [formErrors, setFormErrors] = useState({})
   const [hasUploadedUsers, setHasUploadedUsers] = useState(() => {
     if (isUserMgmt) {
       const raw = localStorage.getItem('uploaded_users')
@@ -328,17 +568,32 @@ export function AdminManagementPage({
   function resetForm() {
     setFormState(emptyRecord)
     setMode('create')
+    setFormErrors({})
   }
 
   function handleChange(event) {
     const { name, value } = event.target
     setFormState((current) => ({ ...current, [name]: value }))
+    setFormErrors((current) => {
+      if (!current[name]) return current
+      const next = { ...current }
+      delete next[name]
+      return next
+    })
   }
 
   function handleSubmit(event) {
     event.preventDefault()
 
-    if (!isExternal && !formState.id?.trim()) {
+    const validationMessage = validateAdminRecord(formState, fields, { title, records, mode })
+    if (validationMessage) {
+      const relatedField = fields.find((field) => validationMessage.toLowerCase().includes(field.label.toLowerCase()))
+      setFormErrors(relatedField ? { [relatedField.name]: validationMessage } : {})
+      setNotification({ type: 'error', message: validationMessage })
+      return
+    }
+
+    if (!isExternal && (!formState.id || !String(formState.id).trim())) {
       setNotification({ type: 'error', message: 'Record ID is required before saving.' })
       return
     }
@@ -355,17 +610,60 @@ export function AdminManagementPage({
       }
     } else {
       if (mode === 'edit') {
-        setRecords((current) => current.map((record) => (record.id === formState.id ? formState : record)))
+        const originalRecord = records.find((r) => r.id === formState.id)
+        const wasInvalid = originalRecord && originalRecord.validationErrors
+
+        setRecords((current) => current.map((record) => (record.id === formState.id ? { ...formState, validationErrors: null } : record)))
+        setUploadedRecords((current) => current.map((record) => (record.id === formState.id ? { ...formState, validationErrors: null } : record)))
+        
+        // Sync manual edits back to localStorage
+        const existingRaw = localStorage.getItem('uploaded_users')
+        if (existingRaw) {
+          try {
+            const parsed = JSON.parse(existingRaw)
+            if (Array.isArray(parsed)) {
+              const updated = parsed.map((u) => {
+                if (u.id === formState.id || u.email === formState.email) {
+                  return {
+                    ...u,
+                    name: formState.name,
+                    email: formState.email,
+                    role: String(formState.role).toLowerCase(),
+                    department: formState.department,
+                    semester: formState.semester,
+                    section: formState.section,
+                    validationErrors: null,
+                  }
+                }
+                return u
+              })
+              localStorage.setItem('uploaded_users', JSON.stringify(updated))
+            }
+          } catch (e) {
+            console.error('Error updating edited user in localStorage:', e)
+          }
+        }
+
         setNotification({ type: 'success', message: `${getRecordLabel(formState)} updated successfully.` })
 
         // Sync manual edits back to the centralized DB for student profiles
         if (isUserMgmt && String(formState.role).toLowerCase() === 'student') {
-          updateProfile(formState.email, {
-            name: formState.name,
-            department: formState.department,
-            semester: formState.semester,
-            section: formState.section
-          });
+          if (wasInvalid) {
+            addStudent({
+              name: formState.name,
+              email: formState.email,
+              department: formState.department,
+              semester: formState.semester,
+              section: formState.section
+            })
+          } else {
+            updateProfile(formState.email, {
+              name: formState.name,
+              department: formState.department,
+              semester: formState.semester,
+              section: formState.section
+            })
+          }
         }
       } else {
         const duplicate = records.some((record) => record.id.toLowerCase() === formState.id.toLowerCase())
@@ -457,6 +755,17 @@ export function AdminManagementPage({
   const handleFileUpload = async (event) => {
     const file = event.target.files?.[0]
     if (!file) return
+    const fileError = validateFile(file, {
+      label: 'Spreadsheet upload',
+      required: true,
+      extensions: FILE_TYPES.spreadsheet,
+      maxSizeBytes: FILE_LIMITS.spreadsheet,
+    })
+    if (fileError) {
+      setNotification({ type: 'error', message: fileError })
+      event.target.value = ''
+      return
+    }
 
     try {
       console.log('--- Started file upload handler ---')
@@ -469,6 +778,27 @@ export function AdminManagementPage({
       
       const newUsers = mapParsedDataToUsers(parsedRows)
       console.log('Mapped and validated users:', newUsers)
+
+      const validDepartments = db.departmentRecords ? db.departmentRecords.map(d => d.code.toLowerCase()) : []
+      const validSemesters = db.semesterRecords ? db.semesterRecords.map(s => s.term.toLowerCase()) : []
+      const validSections = db.sectionRecords ? db.sectionRecords.map(s => s.section_name.toLowerCase()) : []
+
+      newUsers.forEach(u => {
+        if (String(u.role).toLowerCase() === 'student') {
+           const d = String(u.department || '').toLowerCase()
+           const s = String(u.semester || '').toLowerCase()
+           const sec = String(u.section || '').toLowerCase()
+           
+           let dbErrors = {}
+           if (d && validDepartments.length > 0 && !validDepartments.includes(d)) dbErrors.department_code = "Not in database."
+           if (s && validSemesters.length > 0 && !validSemesters.includes(s)) dbErrors.semester_term = "Not in database."
+           if (sec && validSections.length > 0 && !validSections.includes(sec)) dbErrors.section_name = "Not in database."
+           
+           if (Object.keys(dbErrors).length > 0) {
+             u.validationErrors = { ...(u.validationErrors || {}), ...dbErrors }
+           }
+        }
+      })
 
       // Save to localStorage temporarily for demo purposes
       const existingUploadedRaw = localStorage.getItem('uploaded_users')
@@ -496,10 +826,10 @@ export function AdminManagementPage({
       setHasUploadedUsers(updatedUploadedList.length > 0)
       console.log('Successfully saved to localStorage. Total users:', updatedUploadedList.length)
 
-      // Sync new student records into the centralized UniversityContext database
+      // Sync new student records into the centralized UniversityContext database (only valid ones)
       if (isUserMgmt) {
         newUsers.forEach((u) => {
-          if (String(u.role).toLowerCase() === 'student') {
+          if (!u.validationErrors && String(u.role).toLowerCase() === 'student') {
             addStudent({
               name: u.name,
               email: u.email,
@@ -512,19 +842,35 @@ export function AdminManagementPage({
       }
 
       // Merge new users with the React table state (overwrite duplicates with same email, preserving all roles in the UI)
-      const newTableRecords = newUsers.map((u) => ({
-        id: u.id,
-        name: u.name,
-        email: u.email,
-        role: String(u.role).charAt(0).toUpperCase() + String(u.role).slice(1).toLowerCase(),
-        department: u.department || 'N/A',
-        semester: u.semester || 'N/A',
-        section: u.section || 'N/A',
-        username: u.email,
-        authStatus: 'Active',
-      }))
+      const newTableRecords = newUsers.map((u) => {
+        const emailPrefix = u.email ? u.email.split('@')[0] : 'user'
+        const idVal = u.reg_no || u.id || `uploaded-${u.email}`
+        return {
+          id: idVal,
+          name: u.name,
+          email: u.email,
+          role: String(u.role).charAt(0).toUpperCase() + String(u.role).slice(1).toLowerCase(),
+          department_code: u.department || 'N/A',
+          semester_term: u.semester || 'N/A',
+          section_name: u.section || 'N/A',
+          reg_no: idVal,
+          employee_id: idVal,
+          username: emailPrefix,
+          authStatus: u.validationErrors ? 'Not Saved' : 'Active',
+          designation: 'Professor',
+          validationErrors: u.validationErrors,
+        }
+      })
       
       console.log('New table records mapped:', newTableRecords)
+
+      setUploadedRecords((current) => {
+        const nextUploaded = [
+          ...newTableRecords,
+          ...current.filter((r) => !newEmails.has(String(r.email || '').trim().toLowerCase()))
+        ]
+        return nextUploaded
+      })
 
       setRecords((current) => {
         const currentFiltered = current.filter(
@@ -560,6 +906,30 @@ export function AdminManagementPage({
   }
 
   function confirmDelete() {
+    if (pendingDelete) {
+      setUploadedRecords((current) => current.filter((record) => record.id !== pendingDelete.id && String(record.email || '').toLowerCase() !== String(pendingDelete.email || '').toLowerCase()))
+
+      if (isUserMgmt) {
+        try {
+          const uploadedUsersRaw = localStorage.getItem('uploaded_users')
+          if (uploadedUsersRaw) {
+            const uploaded = JSON.parse(uploadedUsersRaw)
+            if (Array.isArray(uploaded)) {
+              const updated = uploaded.filter(
+                (u) =>
+                  String(u.id || '').trim().toLowerCase() !== String(pendingDelete.id || '').trim().toLowerCase() &&
+                  String(u.email || '').trim().toLowerCase() !== String(pendingDelete.email || '').trim().toLowerCase()
+              )
+              localStorage.setItem('uploaded_users', JSON.stringify(updated))
+              setHasUploadedUsers(updated.length > 0)
+            }
+          }
+        } catch (e) {
+          console.error('Error deleting uploaded user:', e)
+        }
+      }
+    }
+
     if (isExternal) {
       if (externalOnDelete) {
         try {
@@ -573,27 +943,7 @@ export function AdminManagementPage({
     } else {
       setRecords((current) => current.filter((record) => record.id !== pendingDelete.id))
       
-      // Also remove from localStorage if it's an uploaded user
       if (isUserMgmt) {
-        try {
-          const uploadedUsersRaw = localStorage.getItem('uploaded_users')
-          if (uploadedUsersRaw) {
-            const uploaded = JSON.parse(uploadedUsersRaw)
-            if (Array.isArray(uploaded)) {
-              const updated = uploaded.filter(
-                (u) =>
-                  String(u.email || '').trim().toLowerCase() !==
-                  String(pendingDelete.email || '').trim().toLowerCase()
-              )
-              localStorage.setItem('uploaded_users', JSON.stringify(updated))
-              setHasUploadedUsers(updated.length > 0)
-            }
-          }
-        } catch (e) {
-          console.error('Error deleting uploaded user:', e)
-        }
-
-        // Sync deletion: recursively remove student and their schedules/marks
         if (String(pendingDelete.role).toLowerCase() === 'student') {
           deleteStudent(pendingDelete.email);
         }
@@ -606,52 +956,97 @@ export function AdminManagementPage({
 
   return (
     <>
-      <PageHeader
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {isUserMgmt && (
-              <>
-                <Button
-                  as="label"
-                  htmlFor="excel-upload-input"
-                  className="cursor-pointer"
-                  variant="secondary"
-                >
-                  Upload Excel/CSV
-                  <input
-                    accept=".xlsx,.csv"
-                    className="hidden"
-                    id="excel-upload-input"
-                    onChange={handleFileUpload}
-                    type="file"
-                  />
-                </Button>
-                {records.length > 0 && (
+      {!hideHeader ? (
+        <PageHeader
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              {isUserMgmt && (
+                <>
                   <Button
-                    onClick={() => setShowClearAllConfirm(true)}
+                    onClick={downloadExcelTemplate}
                     type="button"
-                    className="bg-error hover:bg-[#c66b45] text-white cursor-pointer"
+                    variant="outline"
+                    className="cursor-pointer"
                   >
-                    Delete All
+                    Download Template
                   </Button>
-                )}
-              </>
-            )}
-            {!isUserMgmt && (
-              <Button onClick={resetForm} type="button">
-                {createButtonLabel}
+                  <Button
+                    as="label"
+                    htmlFor={`excel-upload-input-${title.replace(/\s+/g, '-').toLowerCase()}`}
+                    className="cursor-pointer"
+                    variant="secondary"
+                  >
+                    Upload Excel/CSV
+                    <input
+                      accept=".xlsx,.csv"
+                      className="hidden"
+                      id={`excel-upload-input-${title.replace(/\s+/g, '-').toLowerCase()}`}
+                      onChange={handleFileUpload}
+                      type="file"
+                    />
+                  </Button>
+                  {records.length > 0 && (
+                    <Button
+                      onClick={() => setShowClearAllConfirm(true)}
+                      type="button"
+                      className="bg-error hover:bg-[#c66b45] text-white cursor-pointer"
+                    >
+                      Delete All
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+          }
+          description={description}
+          title={title}
+        />
+      ) : (
+        <div className="mb-4 flex flex-wrap justify-end gap-2">
+          {isUserMgmt && (
+            <>
+              <Button
+                onClick={downloadExcelTemplate}
+                type="button"
+                variant="outline"
+                className="cursor-pointer"
+              >
+                Download Template
               </Button>
-            )}
-          </div>
-        }
-        description={description}
-        title={title}
-      />
+              <Button
+                as="label"
+                htmlFor={`excel-upload-input-${title.replace(/\s+/g, '-').toLowerCase()}`}
+                className="cursor-pointer"
+                variant="secondary"
+              >
+                Upload Excel/CSV
+                <input
+                  accept=".xlsx,.csv"
+                  className="hidden"
+                  id={`excel-upload-input-${title.replace(/\s+/g, '-').toLowerCase()}`}
+                  onChange={handleFileUpload}
+                  type="file"
+                />
+              </Button>
+              {records.length > 0 && (
+                <Button
+                  onClick={() => setShowClearAllConfirm(true)}
+                  type="button"
+                  className="bg-error hover:bg-[#c66b45] text-white cursor-pointer"
+                >
+                  Delete All
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       <AdminNotification notification={notification} onDismiss={() => setNotification(null)} />
 
-      <section className={formPanelVariant === 'wide' ? 'grid gap-6 xl:grid-cols-[380px_minmax(0,1fr)]' : 'grid gap-5 xl:grid-cols-[0.85fr_1.15fr]'}>
+      <section className={formPanelVariant === 'wide' ? 'grid gap-6 xl:grid-cols-[380px_minmax(0,1fr)]' : 'grid gap-5 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]'}>
         <AdminRecordForm
+          errors={formErrors}
           fields={fields}
           formPanelVariant={formPanelVariant}
           formState={formState}
@@ -699,6 +1094,7 @@ export function AdminManagementPage({
                 onDelete={setPendingDelete}
                 onEdit={handleEdit}
                 onViewDetails={handleViewDetails}
+                onManageCourses={onManageCourses}
                 records={filteredRecords}
               />
             ) : (

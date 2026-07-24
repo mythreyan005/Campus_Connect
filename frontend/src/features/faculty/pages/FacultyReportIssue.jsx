@@ -5,6 +5,7 @@ import { Button } from '../../../components/common/Button.jsx'
 import { useAuth } from '../../../hooks/useAuth.js'
 import { useUniversity } from '../../../contexts/UniversityContext.jsx'
 import { Loader2, AlertCircle, Upload, Eye, FileText, CheckCircle, Clock } from 'lucide-react'
+import { FILE_LIMITS, FILE_TYPES, validateFile } from '../../../lib/validation.js'
 
 export function FacultyReportIssue() {
   const { user } = useAuth()
@@ -52,19 +53,13 @@ export function FacultyReportIssue() {
       return
     }
 
-    // Size check: Max 10 MB
-    if (selectedFile.size > 10 * 1024 * 1024) {
-      setValidationError('File size exceeds the 10 MB limit.')
-      setFile(null)
-      e.target.value = ''
-      return
-    }
-
-    // Extension check: jpg, jpeg, png, pdf, docx
-    const allowedExtensions = ['.jpg', '.jpeg', '.png', '.pdf', '.docx']
-    const ext = selectedFile.name.substring(selectedFile.name.lastIndexOf('.')).toLowerCase()
-    if (!allowedExtensions.includes(ext)) {
-      setValidationError('Only JPG, JPEG, PNG, PDF, and DOCX files are allowed.')
+    const fileError = validateFile(selectedFile, {
+      label: 'Supporting evidence',
+      extensions: FILE_TYPES.reportAttachment,
+      maxSizeBytes: FILE_LIMITS.identityDocument,
+    })
+    if (fileError) {
+      setValidationError(fileError)
       setFile(null)
       e.target.value = ''
       return
@@ -79,7 +74,11 @@ export function FacultyReportIssue() {
     setSuccessMsg('')
 
     if (!formData.title.trim()) {
-      setValidationError('Issue title is required.')
+      setValidationError('Subject is required.')
+      return
+    }
+    if (!formData.category.trim()) {
+      setValidationError('Category is required.')
       return
     }
     if (!formData.description.trim()) {
@@ -89,12 +88,12 @@ export function FacultyReportIssue() {
 
     // Prepare multipart form data
     const submissionForm = new FormData()
-    submissionForm.append('category', formData.category)
-    submissionForm.append('title', formData.title)
-    submissionForm.append('description', formData.description)
-    submissionForm.append('location', formData.location)
-    submissionForm.append('priority', formData.priority)
-    submissionForm.append('requestedAction', formData.requestedAction)
+    submissionForm.append('category', formData.category.trim())
+    submissionForm.append('title', formData.title.trim())
+    submissionForm.append('description', formData.description.trim())
+    submissionForm.append('location', formData.location.trim())
+    submissionForm.append('priority', formData.priority.trim())
+    submissionForm.append('requestedAction', formData.requestedAction.trim())
     if (file) {
       submissionForm.append('file', file)
     }
@@ -270,6 +269,7 @@ export function FacultyReportIssue() {
                   <input
                     type="file"
                     id="report_file"
+                    accept=".jpg,.jpeg,.png,.pdf,.docx"
                     onChange={handleFileChange}
                     className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:text-xs file:bg-border/30 file:text-text hover:file:cursor-pointer"
                   />
@@ -316,7 +316,7 @@ export function FacultyReportIssue() {
                   <p className="text-sm mt-1">You have not submitted any issue reports yet.</p>
                 </div>
               ) : (
-                <table className="w-full min-w-[650px] border-collapse text-left text-sm">
+                <table className="w-full border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-y border-border bg-surface-muted text-xs uppercase tracking-wide text-brand">
                       <th className="px-4 py-3 font-bold">Report ID</th>
@@ -341,7 +341,7 @@ export function FacultyReportIssue() {
                           </span>
                         </td>
                         <td className="px-4 py-4">
-                          <span className={`border px-2.5 py-1 rounded-md text-xxs font-bold uppercase tracking-wider ${getStatusColor(report.status)}`}>
+                          <span className={`border px-2.5 py-1 rounded-md text-xxs font-bold uppercase tracking-wider whitespace-nowrap ${getStatusColor(report.status)}`}>
                             {report.status}
                           </span>
                         </td>

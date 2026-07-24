@@ -58,18 +58,18 @@ Write-Host "STARTING STUDENT GRADES REST API VERIFICATION" -ForegroundColor Cyan
 Write-Host "==================================================" -ForegroundColor Cyan
 
 # Login as Student 1 (STU001)
-Write-Host "Logging in as Student 1 (student1@campus.edu)..."
-$stu1Token = Login "student1@campus.edu" "StudentPass123"
+Write-Host "Logging in as Student 1 (student1@campus)..."
+$stu1Token = Login "student1@campus" "student123"
 Write-Host "Token obtained." -ForegroundColor Green
 
 # Login as Student 2 (STU002)
 Write-Host "Logging in as Student 2 (student2@campus.edu)..."
-$stu2Token = Login "student2@campus.edu" "StudentPass123"
+$stu2Token = Login "student2@campus.edu" "student123"
 Write-Host "Token obtained." -ForegroundColor Green
 
 # Login as Faculty 1 (FAC001)
 Write-Host "Logging in as Faculty 1 (faculty1@campus.edu)..."
-$fac1Token = Login "faculty1@campus.edu" "FacultyPass123"
+$fac1Token = Login "faculty1@campus.edu" "faculty123"
 Write-Host "Token obtained." -ForegroundColor Green
 
 # Login as Admin
@@ -138,8 +138,8 @@ $grades = $resGet.Content
 
 # Update first course grades
 $grades.courses[0].internal1 = 80.0
-$grades.courses[0].internal2 = 90.0
-$grades.courses[0].endSemester = 70.0
+$grades.courses[0].internal2 = 80.0
+$grades.courses[0].endSemester = 80.0
 
 $resPut = Call-API "http://localhost:8082/api/student/grades/STU002" "PUT" $fac1Token $grades
 Write-Host "Status Code: $($resPut.StatusCode)"

@@ -12,6 +12,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
+import java.util.Objects;
+import java.util.Base64;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 @Component
@@ -32,6 +35,8 @@ public class OperationsDataSeeder implements CommandLineRunner {
     private final StudentGradesService studentGradesService;
     private final StudentAttendanceService studentAttendanceService;
     private final CalendarEventRepository calendarEventRepository;
+    private final AssignmentSubmissionRepository assignmentSubmissionRepository;
+    private final SubmissionContentRepository submissionContentRepository;
 
     public OperationsDataSeeder(
             DepartmentRepository departmentRepository,
@@ -48,7 +53,9 @@ public class OperationsDataSeeder implements CommandLineRunner {
             UniversityProjectionService projectionService,
             StudentGradesService studentGradesService,
             StudentAttendanceService studentAttendanceService,
-            CalendarEventRepository calendarEventRepository
+            CalendarEventRepository calendarEventRepository,
+            AssignmentSubmissionRepository assignmentSubmissionRepository,
+            SubmissionContentRepository submissionContentRepository
     ) {
         this.departmentRepository = departmentRepository;
         this.semesterRepository = semesterRepository;
@@ -65,13 +72,15 @@ public class OperationsDataSeeder implements CommandLineRunner {
         this.studentGradesService = studentGradesService;
         this.studentAttendanceService = studentAttendanceService;
         this.calendarEventRepository = calendarEventRepository;
+        this.assignmentSubmissionRepository = assignmentSubmissionRepository;
+        this.submissionContentRepository = submissionContentRepository;
     }
 
     @Override
     public void run(String... args) {
         Department cs = seedDepartment("CS", "Computer Science and Engineering", 2005);
         seedDepartment("EE", "Electrical Engineering", 2007);
-        seedDepartment("ME", "Mechanical Engineering", 2009);
+        Department me = seedDepartment("ME", "Mechanical Engineering", 2009);
 
         Semester vi = seedSemester("2025-2026", "VI", "Active");
         Semester iv = seedSemester("2025-2026", "IV", "Active");
@@ -86,7 +95,6 @@ public class OperationsDataSeeder implements CommandLineRunner {
         seedGrade("C", "1.70", 40);
         seedGrade("D", "1.00", 35);
         Grade failingGrade = seedGrade("F", "0.00", 0);
-
         Faculty faculty = seedFaculty("FAC001", "Faculty 1", "faculty1@campus.edu",
                 "+91 94432 12345", "Professor", cs.getId());
         Faculty faculty2 = seedFaculty("FAC002", "Faculty 2", "faculty2@campus.edu",
@@ -95,7 +103,7 @@ public class OperationsDataSeeder implements CommandLineRunner {
                 "+91 94432 99999", "Assistant Professor", cs.getId());
 
         List<Course> courses = List.of(
-                seedCourse("AI-501", "Artificial Intelligence part- 01", 4, cs.getId(), "VI"),
+                seedCourse("AI-501", "Artificial Intelligence p1", 4, cs.getId(), "VI"),
                 seedCourse("ASW-502", "Agile Software", 3, cs.getId(), "VI"),
                 seedCourse("DS-503", "Data Structures", 4, cs.getId(), "VI"),
                 seedCourse("GC-504", "Green Computing", 3, cs.getId(), "VI"),
@@ -105,13 +113,27 @@ public class OperationsDataSeeder implements CommandLineRunner {
 
         for (int i = 0; i < courses.size(); i++) {
             Course course = courses.get(i);
-            Long facId = (i == 1 || i == 3) ? faculty2.getId() : (i == 4 ? faculty3.getId() : faculty.getId());
+            Long facId;
+            if (i == 0 || i == 1) {
+                facId = faculty.getId();
+            } else if (i == 2 || i == 3) {
+                facId = faculty2.getId();
+            } else {
+                facId = faculty3.getId();
+            }
             seedSection("A", vi.getId(), course.getId(), facId);
         }
 
         for (int i = 0; i < courses.size(); i++) {
             Course course = courses.get(i);
-            Long facId = (i == 1 || i == 3) ? faculty2.getId() : (i == 4 ? faculty3.getId() : faculty.getId());
+            Long facId;
+            if (i == 0 || i == 1) {
+                facId = faculty.getId();
+            } else if (i == 2 || i == 3) {
+                facId = faculty2.getId();
+            } else {
+                facId = faculty3.getId();
+            }
             seedSection("B", iv.getId(), course.getId(), facId);
         }
 
@@ -120,35 +142,11 @@ public class OperationsDataSeeder implements CommandLineRunner {
         Student mythreyan = seedStudent("21CS045", "Mythreyan", "mythreyan@university.edu",
                 "+91 98765 24110", "Hostel C, Room 214, Northbridge University Campus",
                 cs.getId(), vi.getId(), courses.get(0).getId(), "A");
-        Student sajahan = seedStudent("21CS046", "Sajahan", "sajahan@campus.edu",
-                "+91 98765 24000", "Northbridge University Campus",
-                cs.getId(), iv.getId(), courses.get(0).getId(), "B");
-        Student student1 = seedStudent("STU001", "Student 1", "student1@campus.edu",
-                "+91 98765 11111", "Hostel A, Northbridge University Campus",
-                cs.getId(), vi.getId(), courses.get(0).getId(), "A");
         Student student2 = seedStudent("STU002", "Student 2", "student2@campus.edu",
                 "+91 98765 22222", "Hostel B, Northbridge University Campus",
                 cs.getId(), vi.getId(), courses.get(0).getId(), "A");
 
         seedEnrollments(mythreyan, vi, "A", List.of(
-                marks(courses.get(0), 0, 0, 0, 0),
-                marks(courses.get(1), 0, 0, 0, 0),
-                marks(courses.get(2), 0, 0, 0, 0),
-                marks(courses.get(3), 0, 0, 0, 0),
-                marks(courses.get(4), 0, 0, 0, 0),
-                marks(courses.get(5), 0, 0, 0, 0)
-        ), failingGrade.getId());
-
-        seedEnrollments(sajahan, iv, "B", List.of(
-                marks(courses.get(0), 0, 0, 0, 0),
-                marks(courses.get(1), 0, 0, 0, 0),
-                marks(courses.get(2), 0, 0, 0, 0),
-                marks(courses.get(3), 0, 0, 0, 0),
-                marks(courses.get(4), 0, 0, 0, 0),
-                marks(courses.get(5), 0, 0, 0, 0)
-        ), failingGrade.getId());
-
-        seedEnrollments(student1, vi, "A", List.of(
                 marks(courses.get(0), 0, 0, 0, 0),
                 marks(courses.get(1), 0, 0, 0, 0),
                 marks(courses.get(2), 0, 0, 0, 0),
@@ -167,31 +165,142 @@ public class OperationsDataSeeder implements CommandLineRunner {
         ), failingGrade.getId());
 
         updateCgpa(mythreyan);
-        updateCgpa(sajahan);
-        updateCgpa(student1);
         updateCgpa(student2);
 
         seedAssignments(courses, vi, "A", faculty, faculty2, faculty3);
         seedAssignments(courses, iv, "B", faculty, faculty2, faculty3);
         seedAttendance(mythreyan, vi, "A", faculty, List.of(37, 36, 38, 35, 39, 34), courses);
-        seedAttendance(sajahan, iv, "B", faculty, List.of(35, 34, 36, 33, 37, 35), courses);
-        seedAttendance(student1, vi, "A", faculty, List.of(38, 35, 37, 36, 38, 35), courses);
         seedAttendance(student2, vi, "A", faculty, List.of(36, 37, 35, 38, 34, 39), courses);
 
         // Seed initial StudentGrades documents
         seedStudentGrades("21CS045");
-        seedStudentGrades("21CS046");
-        seedStudentGrades("STU001");
         seedStudentGrades("STU002");
 
         // Seed initial StudentAttendance documents
         seedStudentAttendance("21CS045");
-        seedStudentAttendance("21CS046");
-        seedStudentAttendance("STU001");
         seedStudentAttendance("STU002");
 
         // Seed calendar events
         seedCalendarEvents();
+
+        seedStudent("21ME045", "Raia", "sturey@campus.edu", "34234", "cbd,kce,okpm",
+                departmentRepository.findByCodeIgnoreCase("ME").map(Department::getId).orElse(1L),
+                semesterRepository.findByTermIgnoreCase("VI").map(Semester::getId).orElse(1L),
+                courseRepository.findAll().stream().findFirst().map(Course::getId).orElse(1L),
+                "A");
+        seedStudentGrades("21ME045");
+        seedStudentAttendance("21ME045");
+
+        seedStudent("STU001", "Student 1", "student1@campus", "+91 98765 111", "Hostel A, KCE University Campus",
+                departmentRepository.findByCodeIgnoreCase("ME").map(Department::getId).orElse(1L),
+                semesterRepository.findByTermIgnoreCase("VI").map(Semester::getId).orElse(1L),
+                courseRepository.findAll().stream().findFirst().map(Course::getId).orElse(1L),
+                "A");
+        seedStudentGrades("STU001");
+        seedStudentAttendance("STU001");
+
+        seedStudent("21CS046", "wertyuio", "wertyui@fgg", "qwerty34567", "Northbridge University Campus",
+                departmentRepository.findByCodeIgnoreCase("CS").map(Department::getId).orElse(1L),
+                semesterRepository.findByTermIgnoreCase("VI").map(Semester::getId).orElse(1L),
+                courseRepository.findAll().stream().findFirst().map(Course::getId).orElse(1L),
+                "A");
+        seedStudentGrades("21CS046");
+        seedStudentAttendance("21CS046");
+
+        seedSubmissions(mythreyan, vi, courses.get(0));
+
+        seedStudent("21EE045", "Mythreyan SK", "mythreyansk@gmail.com", "8765432101", "lklmn",
+                departmentRepository.findByCodeIgnoreCase("EE").map(Department::getId).orElse(1L),
+                semesterRepository.findByTermIgnoreCase("VI").map(Semester::getId).orElse(1L),
+                courseRepository.findAll().stream().findFirst().map(Course::getId).orElse(1L),
+                "A");
+        seedStudentGrades("21EE045");
+        seedStudentAttendance("21EE045");
+
+        seedStudent("5678uhbnjkm", "MythreyanSK", "a@gmail.com", "8765432101", "ygnsmkjn",
+                departmentRepository.findByCodeIgnoreCase("CS").map(Department::getId).orElse(1L),
+                semesterRepository.findByTermIgnoreCase("VI").map(Semester::getId).orElse(1L),
+                courseRepository.findAll().stream().findFirst().map(Course::getId).orElse(1L),
+                "A");
+        seedStudentGrades("5678uhbnjkm");
+        seedStudentAttendance("5678uhbnjkm");
+}
+
+    private void seedSubmissions(Student student, Semester semester, Course course) {
+        try {
+            Long sectionId = sectionRepository.findByCourseIdAndSemesterIdAndSectionNameIgnoreCase(
+                    course.getId(), semester.getId(), "A"
+            ).stream().findFirst().orElseThrow().getId();
+
+            Optional<Assignment> optAssignment = assignmentRepository.findByTitleAndSectionId(
+                    "Artificial Intelligence Research Paper and Implementation",
+                    sectionId
+            );
+
+            if (optAssignment.isPresent()) {
+                Assignment assignment = optAssignment.get();
+                Optional<AssignmentSubmission> existingSub = assignmentSubmissionRepository.findByAssignmentIdAndStudentId(
+                        assignment.getId(),
+                        student.getId()
+                );
+                if (existingSub.isEmpty()) {
+                    AssignmentSubmission submission = AssignmentSubmission.builder()
+                            .assignmentId(assignment.getId())
+                            .studentId(student.getId())
+                            .fileName("AI_Research_Paper_Mythreyan.pdf")
+                            .submittedAt(LocalDateTime.now().minusDays(1))
+                            .status("Submitted")
+                            .build();
+
+                    submission = assignmentSubmissionRepository.save(submission);
+
+                    SubmissionContent content = SubmissionContent.builder()
+                            .submissionId(submission.getId())
+                            .content(generateDummyPdfBase64())
+                            .build();
+
+                    submissionContentRepository.save(content);
+                }
+            }
+        } catch (Exception e) {
+            // Ignore seeder exceptions
+        }
+    }
+
+    private String generateDummyPdfBase64() {
+        try {
+            try (org.apache.pdfbox.pdmodel.PDDocument document = new org.apache.pdfbox.pdmodel.PDDocument()) {
+                org.apache.pdfbox.pdmodel.PDPage page = new org.apache.pdfbox.pdmodel.PDPage();
+                document.addPage(page);
+
+                try (org.apache.pdfbox.pdmodel.PDPageContentStream contentStream = new org.apache.pdfbox.pdmodel.PDPageContentStream(document, page)) {
+                    contentStream.beginText();
+                    contentStream.setFont(org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA_BOLD, 12);
+                    contentStream.newLineAtOffset(50, 750);
+                    contentStream.showText("Artificial Intelligence Assignment Submission");
+                    contentStream.newLineAtOffset(0, -20);
+                    contentStream.setFont(org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA, 10);
+                    contentStream.showText("Student: Mythreyan (21CS045)");
+                    contentStream.newLineAtOffset(0, -30);
+                    contentStream.showText("In this paper, we explore neural network optimization and deep learning techniques.");
+                    contentStream.newLineAtOffset(0, -15);
+                    contentStream.showText("We discuss modern LLMs, transformers, self-attention, and supervised training.");
+                    contentStream.newLineAtOffset(0, -15);
+                    contentStream.showText("We implemented a multilayer perceptron using PyTorch and compared it with");
+                    contentStream.newLineAtOffset(0, -15);
+                    contentStream.showText("standard machine learning models, achieving exceptional accuracy on the test set.");
+                    contentStream.endText();
+                }
+
+                java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                document.save(baos);
+                return "data:application/pdf;base64," + Base64.getEncoder().encodeToString(baos.toByteArray());
+            }
+        } catch (Exception e) {
+            return "data:text/plain;base64," + Base64.getEncoder().encodeToString(
+                    "Artificial Intelligence Assignment Submission\nStudent: Mythreyan (21CS045)\nIn this paper, we explore neural network optimization and deep learning techniques...".getBytes()
+            );
+        }
     }
 
     private void seedStudentGrades(String studentId) {
@@ -276,14 +385,22 @@ public class OperationsDataSeeder implements CommandLineRunner {
     }
 
     private Section seedSection(String name, Long semesterId, Long courseId, Long facultyId) {
-        return sectionRepository.findByCourseIdAndSemesterIdAndSectionNameIgnoreCase(courseId, semesterId, name)
-                .stream().findFirst()
-                .orElseGet(() -> sectionRepository.save(Section.builder()
-                        .sectionName(name)
-                        .semesterId(semesterId)
-                        .courseId(courseId)
-                        .facultyId(facultyId)
-                        .build()));
+        Optional<Section> existing = sectionRepository.findByCourseIdAndSemesterIdAndSectionNameIgnoreCase(courseId, semesterId, name)
+                .stream().findFirst();
+        if (existing.isPresent()) {
+            Section section = existing.get();
+            if (!Objects.equals(section.getFacultyId(), facultyId)) {
+                section.setFacultyId(facultyId);
+                return sectionRepository.save(section);
+            }
+            return section;
+        }
+        return sectionRepository.save(Section.builder()
+                .sectionName(name)
+                .semesterId(semesterId)
+                .courseId(courseId)
+                .facultyId(facultyId)
+                .build());
     }
 
     private Student seedStudent(String regNo, String name, String email, String phone, String address,
@@ -351,9 +468,9 @@ public class OperationsDataSeeder implements CommandLineRunner {
         seedAssignment("Artificial Intelligence Research Paper and Implementation", courses.get(0), semester, sectionName,
                 LocalDate.of(2026, 5, 29), faculty.getId());
         seedAssignment("Agile Software Project Report", courses.get(1), semester, sectionName,
-                LocalDate.of(2026, 5, 30), faculty2.getId());
+                LocalDate.of(2026, 5, 30), faculty.getId());
         seedAssignment("Data Structures and Algorithms Assignment", courses.get(2), semester, sectionName,
-                LocalDate.of(2026, 6, 2), faculty.getId());
+                LocalDate.of(2026, 6, 2), faculty2.getId());
         seedAssignment("MERN Stack Practice Build", courses.get(4), semester, sectionName,
                 LocalDate.of(2026, 6, 8), faculty3.getId());
     }
@@ -370,6 +487,8 @@ public class OperationsDataSeeder implements CommandLineRunner {
         assignment.setSectionId(section.getId());
         assignment.setDueDate(dueDate.atTime(23, 59, 59));
         assignment.setCreatedByFacultyId(facultyId);
+        assignment.setQuestionFileName(title.replace(" ", "_") + "_Questions.pdf");
+        assignment.setQuestionContent("data:application/pdf;base64,JVBERi0xLjQKJcFSna8KMSAwIG9iago8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgMiAwIFIKPj4KZW5kb2JqCjIgMCBvYmoKPDwKL1R5cGUgL1BhZ2VzCi9LaWRzIFszIDAgUl0KL0NvdW50IDEKPj4KZW5kb2JqCjMgMCBvYmoKPDwKL1R5cGUgL1BhZ2UKL1BhcmVudCAyIDAgUgovTWVkaWFCb3ggWzAgMCA1OTUgODQyXQovQ29udGVudHMgNCAwIFIKPj4KZW5kb2JqCjQgMCBvYmoKPDwKL0xlbmd0aCA4NQo+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDUwIDcwMCBUZCAoU2FtcGxlIEFzc2lnbm1lbnQgUXVlc3Rpb25zKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCnhyZWYKMCA1CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNyAwMDAwMCBuIAowMDAwMDAwMDcwIDAwMDAwIG4gCjAwMDAwMDAxMjAgMDAwMDAgbiAKMDAwMDAwMDIxMiAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9TaXplIDUKL1Jvb3QgMSAwIFIKPj4Kc3RhcnR4cmVmCjM0NwolJUVPRg==");
         assignmentRepository.save(assignment);
     }
 
@@ -466,3 +585,4 @@ public class OperationsDataSeeder implements CommandLineRunner {
     private record MarkSeed(Course course, int cia1, int cia2, int assignment, int endTerm) {
     }
 }
+
